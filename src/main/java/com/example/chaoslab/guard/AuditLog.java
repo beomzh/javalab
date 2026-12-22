@@ -6,13 +6,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -89,8 +90,10 @@ public class AuditLog {
         if (Files.exists(file) && Files.size(file) > maxBytes) {
             Files.move(file, file.resolveSibling(file.getFileName() + ".1"), StandardCopyOption.REPLACE_EXISTING);
         }
-        Files.write(file, (json.write(entry) + "\n").getBytes(StandardCharsets.UTF_8),
-                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        // 중지할 때는 스레드가 인터럽트된 상태다. Java 8의 Files.write는 그때 실패해 종료 기록이 사라진다
+        try (OutputStream out = new FileOutputStream(file.toFile(), true)) {
+            out.write((json.write(entry) + "\n").getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     public synchronized List<Map<String, Object>> recent() {

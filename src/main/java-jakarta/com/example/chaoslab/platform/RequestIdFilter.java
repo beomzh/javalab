@@ -29,11 +29,17 @@ class RequestIdFilter extends OncePerRequestFilter {
             id = UUID.randomUUID().toString();
         }
         MDC.put("requestId", id);
+        // 분산 추적이 이어지도록 나가는 호출에 그대로 붙인다
+        String trace = request.getHeader("traceparent");
+        if (trace != null && trace.matches("[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}")) {
+            MDC.put("traceparent", trace);
+        }
         response.setHeader(HEADER, id);
         try {
             chain.doFilter(request, response);
         } finally {
             MDC.remove("requestId");
+            MDC.remove("traceparent");
         }
     }
 }

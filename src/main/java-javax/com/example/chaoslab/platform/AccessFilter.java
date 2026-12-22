@@ -3,6 +3,7 @@ package com.example.chaoslab.platform;
 import com.example.chaoslab.controller.ApiResponse;
 import com.example.chaoslab.guard.Caller;
 import com.example.chaoslab.guard.ChaosException;
+import com.example.chaoslab.guard.OutboundGuard;
 import com.example.chaoslab.guard.WebAccess;
 import com.example.chaoslab.util.JsonCodec;
 import org.springframework.core.Ordered;
@@ -22,10 +23,12 @@ import java.io.IOException;
 class AccessFilter extends OncePerRequestFilter {
 
     private final WebAccess access;
+    private final OutboundGuard outbound;
     private final JsonCodec json;
 
-    AccessFilter(WebAccess access, JsonCodec json) {
+    AccessFilter(WebAccess access, OutboundGuard outbound, JsonCodec json) {
         this.access = access;
+        this.outbound = outbound;
         this.json = json;
     }
 
@@ -36,6 +39,10 @@ class AccessFilter extends OncePerRequestFilter {
         try {
             String path = request.getRequestURI().substring(request.getContextPath().length());
             access.check(request.getMethod(), path, request::getHeader);
+            // 공통 컨트롤러는 서블릿 타입을 쓰지 못하므로 속성으로 넘긴다
+            request.setAttribute(Caller.PATH_ATTRIBUTE, path);
+            request.setAttribute(Caller.QUERY_ATTRIBUTE, request.getQueryString());
+            outbound.registerSelf(request.getLocalPort());
         } catch (ChaosException e) {
             response.setStatus(e.getStatus());
             response.setContentType("application/json;charset=UTF-8");

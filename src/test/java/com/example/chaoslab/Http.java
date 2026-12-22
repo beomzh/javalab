@@ -30,13 +30,21 @@ final class Http {
     }
 
     static Http call(String method, int port, String path, String... headers) throws IOException {
+        return send(method, port, path, null, headers);
+    }
+
+    static Http send(String method, int port, String path, String body, String... headers) throws IOException {
         HttpURLConnection connection =
                 (HttpURLConnection) new URL("http://127.0.0.1:" + port + path).openConnection();
         connection.setRequestMethod(method);
         connection.setConnectTimeout(5000);
-        connection.setReadTimeout(10_000);
+        connection.setReadTimeout(20_000);
         for (int i = 0; i < headers.length; i += 2) {
             connection.setRequestProperty(headers[i], headers[i + 1]);
+        }
+        if (body != null) {
+            connection.setDoOutput(true);
+            connection.getOutputStream().write(body.getBytes("UTF-8"));
         }
         return new Http(connection);
     }

@@ -23,15 +23,13 @@ public class SystemController {
     private final ChaosGate gate;
     private final Limits limits;
     private final ControlServer control;
-    private final List<Scenario> scenarios;
 
     public SystemController(RuntimeEnvironment environment, ChaosGate gate, Limits limits,
-                            ControlServer control, List<Scenario> scenarios) {
+                            ControlServer control) {
         this.environment = environment;
         this.gate = gate;
         this.limits = limits;
         this.control = control;
-        this.scenarios = scenarios;
     }
 
     @GetMapping("/info")
@@ -47,7 +45,7 @@ public class SystemController {
     @GetMapping("/preflight")
     public Map<String, Object> preflight() {
         List<Object> result = new ArrayList<>();
-        for (Scenario scenario : scenarios) {
+        for (Scenario scenario : Scenario.ALL) {
             ChaosException denial = gate.denial(scenario);
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", scenario.getId());

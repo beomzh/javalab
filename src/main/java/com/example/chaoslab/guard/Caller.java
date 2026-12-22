@@ -7,6 +7,8 @@ import java.net.URLDecoder;
 public final class Caller {
 
     public static final String HEADER = "X-Operator";
+    public static final String PATH_ATTRIBUTE = "chaos.path";
+    public static final String QUERY_ATTRIBUTE = "chaos.query";
     public static final Caller SYSTEM = new Caller("system", "-");
 
     private static final int MAX_LENGTH = 40;

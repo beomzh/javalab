@@ -1,6 +1,12 @@
 package com.example.chaoslab.guard;
 
+import com.example.chaoslab.conn.Target;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /** chaos.* 설정. 상한은 비워 두면 실행 형태에 맞는 기본값을 쓴다. */
 @ConfigurationProperties("chaos")
@@ -10,7 +16,10 @@ public class ChaosProperties {
     private String token;
     private int unlockMinutes = 30;
     private final Control control = new Control();
-    private final Limits limits = new Limits();
+    private final Outbound outbound = new Outbound();
+    private final FaultServer faultServer = new FaultServer();
+    private Map<String, Integer> limits = new LinkedHashMap<>();
+    private List<Target> targets = new ArrayList<>();
 
     public static class Control {
         private String address = "127.0.0.1";
@@ -33,24 +42,36 @@ public class ChaosProperties {
         }
     }
 
-    public static class Limits {
-        private Integer cpuThreads;
-        private Integer cpuSeconds;
+    public static class Outbound {
+        private List<String> allowedHosts = new ArrayList<>();
+        private int poolSize = 10;
 
-        public Integer getCpuThreads() {
-            return cpuThreads;
+        public List<String> getAllowedHosts() {
+            return allowedHosts;
         }
 
-        public void setCpuThreads(Integer cpuThreads) {
-            this.cpuThreads = cpuThreads;
+        public void setAllowedHosts(List<String> allowedHosts) {
+            this.allowedHosts = allowedHosts;
         }
 
-        public Integer getCpuSeconds() {
-            return cpuSeconds;
+        public int getPoolSize() {
+            return poolSize;
         }
 
-        public void setCpuSeconds(Integer cpuSeconds) {
-            this.cpuSeconds = cpuSeconds;
+        public void setPoolSize(int poolSize) {
+            this.poolSize = poolSize;
+        }
+    }
+
+    public static class FaultServer {
+        private String address = "127.0.0.1";
+
+        public String getAddress() {
+            return address;
+        }
+
+        public void setAddress(String address) {
+            this.address = address;
         }
     }
 
@@ -82,7 +103,27 @@ public class ChaosProperties {
         return control;
     }
 
-    public Limits getLimits() {
+    public Outbound getOutbound() {
+        return outbound;
+    }
+
+    public FaultServer getFaultServer() {
+        return faultServer;
+    }
+
+    public Map<String, Integer> getLimits() {
         return limits;
+    }
+
+    public void setLimits(Map<String, Integer> limits) {
+        this.limits = limits;
+    }
+
+    public List<Target> getTargets() {
+        return targets;
+    }
+
+    public void setTargets(List<Target> targets) {
+        this.targets = targets;
     }
 }

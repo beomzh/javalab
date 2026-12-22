@@ -17,6 +17,13 @@ verify() {
   mkdir "$dir/app" "$dir/context"
   cp "$war" "$dir/app/chaos-lab.war"
   printf 'chaos:\n  exclusive-jvm: true\n  token: %s\n' "$token" >"$dir/app/chaos-lab.yml"
+  # 실제 DB는 없지만 Tomcat 포트에 붙여 드라이버를 모두 올린다. 내릴 때 드라이버가 남지 않는지 보려는 것이다
+  { echo '  targets:'
+    for vendor in postgres mysql mariadb oracle; do
+      echo "    - { id: $vendor, type: JDBC, vendor: $vendor, host: 127.0.0.1, port: 8080, database: x, username: x, password: x }"
+    done
+    echo '    - { id: mongo, type: MONGO, host: 127.0.0.1, port: 8080, database: x }'
+  } >>"$dir/app/chaos-lab.yml"
   cat >"$dir/context/chaos-lab.xml" <<'X'
 <Context docBase="/opt/chaos-lab/chaos-lab.war">
   <Parameter name="spring.profiles.active" value="chaos"/>
@@ -38,10 +45,11 @@ X
   docker cp -q "$dir/context/chaos-lab.xml" "$name:/usr/local/tomcat/conf/Catalina/localhost/chaos-lab.xml"
   port=$(docker port "$name" 8080 | sed 's/.*://')
 
-  call() { # 메서드, 경로
-    curl -s -m 5 -X "$1" -H "X-Chaos-Token: $token" -H 'X-Chaos-Client: verify' "http://127.0.0.1:$port/$2" || true
+  call() { # 메서드, 경로, JSON 본문(선택)
+    curl -s -m 40 -X "$1" -H "X-Chaos-Token: $token" -H 'X-Chaos-Client: verify' \
+      ${3:+-H 'Content-Type: application/json' -d "$3"} "http://127.0.0.1:$port/$2" || true
   }
-  code() { curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/$1" || true; }
+  code() { curl -s -m 5 --path-as-is -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/$1" || true; }
   info() { call GET "$1/api/system/info"; }
   wait_for() { # 경로, 포함할 문자열
     for _ in $(seq 60); do body=$(info "$1"); [[ $body == *"$2"* ]] && return 0; sleep 1; done; return 1
@@ -58,9 +66,25 @@ X
   [ "$(code chaos-lab/api/system/info)" = 401 ] || fail "토큰 없이 조회됨"
   curl -sf "http://127.0.0.1:$port/chaos-lab/" | grep -q jvm-chaos-lab || fail "대시보드가 열리지 않음"
 
+  # 호출 수신 경로만 토큰 없이 열리고, 그 경로를 거쳐 다른 API로 갈 수 없어야 한다
+  [ "$(code chaos-lab/hook/pay)" = 404 ] || fail "등록하지 않은 채널이 호출을 받음"
+  [[ $(call PUT chaos-lab/api/hook/pay/rule '{"sequence":[{"status":202}]}') == *'"success":true'* ]] || fail "규칙이 저장되지 않음"
+  [ "$(code chaos-lab/hook/pay/1)" = 202 ] || fail "등록한 채널이 호출을 받지 않음"
+  local path
+  for path in hook/pay/../../api/jobs 'hook/pay/..;/..;/api/jobs' hook/pay/%2e%2e/%2e%2e/api/jobs 'hook;x/../api/jobs' hook/pay/..%2f..%2fapi/jobs; do
+    [[ $(code "chaos-lab/$path") =~ ^40[0134]$ ]] || fail "토큰 없이 들어감: $path"
+  done
+  [[ $(call POST chaos-lab/api/call/send '{"url":"http://127.0.0.1:8080/chaos-lab/hook/pay"}') == *'"status":202'* ]] || fail "자기 자신을 호출하지 못함"
+  [[ $(call POST chaos-lab/api/call/send '{"url":"http://169.254.169.254/"}') == *TARGET_NOT_ALLOWED* ]] || fail "허용하지 않은 주소를 호출함"
+  body=$(call POST chaos-lab/api/conn/test-all)
+  [[ $body == *'"target":"primary"'*'"target":"mongo"'* && $body != *NoClassDefFound* && $body != *'"errorType":"OTHER"'*ClassNotFound* ]] || fail "연결 점검 실패: $body"
+  [[ $(call POST 'chaos-lab/api/call/fault-server?mode=HANG&minutes=5') == *'"state":"RUNNING"'* ]] || fail "고장 서버가 시작되지 않음"
+  [[ $(call POST 'chaos-lab/api/conn/monitor?intervalSeconds=30&minutes=5') == *'"state":"RUNNING"'* ]] || fail "감시가 시작되지 않음"
+
   # 부하를 켜 둔 채로 내려도 스레드와 제어 포트가 남지 않아야 한다
   [[ $(call POST 'chaos-lab/api/cpu/spike?threads=1&seconds=60') == *'"state":"RUNNING"'* ]] || fail "CPU 부하가 시작되지 않음"
 
+  sleep 7 # 감시가 드라이버 연결을 끝내고 쉬는 상태에서 내린다
   # 컨텍스트 파일을 지우면 내려가고, 다시 넣으면 올라온다
   docker exec "$name" rm conf/Catalina/localhost/chaos-lab.xml
   for _ in $(seq 40); do

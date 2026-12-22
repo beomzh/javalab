@@ -22,4 +22,13 @@ class JacksonCodec implements JsonCodec {
             throw new IllegalArgumentException("JSON으로 바꿀 수 없습니다", e);
         }
     }
+
+    @Override
+    public Object read(String json) {
+        try {
+            return mapper.readValue(json, Object.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("JSON이 아닙니다", e);
+        }
+    }
 }

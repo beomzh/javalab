@@ -67,4 +67,29 @@ class JobRegistryTest {
     private Job start(String scenario, long ttl, Job.Body body) {
         return jobs.start(JobRegistry.newId(scenario), scenario, scenario, Collections.emptyMap(), ttl, body, j -> { });
     }
+
+    /** 스레드가 남은 채로 중지됐다고 하면 war를 내릴 때 누수로 이어진다. */
+    @Test
+    void threadIsGoneWhenStopReturns() {
+        JobRegistry registry = new JobRegistry();
+        int alive = 0;
+        for (int i = 0; i < 300; i++) {
+            Thread[] used = new Thread[1];
+            CountDownLatch started = new CountDownLatch(1);
+            registry.start("gone-" + i, "gone", "t", Collections.emptyMap(), 60, job -> {
+                used[0] = Thread.currentThread();
+                started.countDown();
+                Thread.sleep(60_000);
+            }, job -> { });
+            try {
+                started.await();
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            assertThat(registry.stop(registry.running())).isEmpty();
+            alive += used[0].isAlive() ? 1 : 0;
+        }
+        registry.destroy();
+        assertThat(alive).isZero();
+    }
 }

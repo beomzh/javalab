@@ -17,6 +17,11 @@
     <span id="running"></span>
     <button id="stop-all" type="button" class="stop">전체 중지</button>
   </div>
+  <nav class="bar" aria-label="화면">
+    <a href="#status">상태</a>
+    <a href="#conn">연결</a>
+    <a href="#call">호출</a>
+  </nav>
 </header>
 <main>
   <p id="error" class="notice error" role="alert" hidden></p>
@@ -30,6 +35,7 @@
     </form>
   </section>
 
+  <div id="view-status">
   <section>
     <h2>CPU 부하</h2>
     <form id="cpu">
@@ -64,7 +70,147 @@
     <h2>실행 환경</h2>
     <div id="info"></div>
   </section>
+  </div>
+
+  <div id="view-conn" hidden>
+  <section>
+    <h2>연결 대상</h2>
+    <div class="row">
+      <button id="test-all" type="button" class="primary">전체 점검</button>
+      <span id="test-all-state" class="hint" role="status"></span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>대상</th><th>종류</th><th>주소</th><th>마지막 결과</th><th></th></tr></thead>
+        <tbody id="targets"></tbody>
+      </table>
+    </div>
+    <div id="probe" class="result" aria-live="polite" hidden></div>
+  </section>
+
+  <section>
+    <h2>연결 감시</h2>
+    <form id="monitor">
+      <label>간격(초) <input name="intervalSeconds" type="number" min="1" max="3600" value="10" required></label>
+      <label>시간(분) <input name="minutes" type="number" min="1" value="10" required></label>
+      <button type="submit" class="primary">시작</button>
+    </form>
+    <p class="hint">전체 대상을 되풀이해 점검하고, 끊기거나 복구된 시각만 남깁니다.</p>
+    <div id="monitor-result" class="result" hidden></div>
+  </section>
+
+  <section>
+    <h2>대상 추가</h2>
+    <form id="target">
+      <label>종류
+        <select name="type">
+          <option value="TCP">TCP</option><option value="HTTP">HTTP</option><option value="JDBC">DB (JDBC)</option>
+          <option value="MONGO">MongoDB</option><option value="REDIS">Redis</option><option value="TLS">TLS 인증서</option>
+          <option value="DNS">DNS</option>
+        </select>
+      </label>
+      <label>이름 <input name="id" required maxlength="40" pattern="[A-Za-z0-9_\-]+" title="영문, 숫자, -, _" autocomplete="off"></label>
+      <label data-for="JDBC">DB
+        <select name="vendor">
+          <option value="postgres">PostgreSQL</option><option value="mysql">MySQL</option>
+          <option value="mariadb">MariaDB</option><option value="oracle">Oracle</option>
+        </select>
+      </label>
+      <label data-for="HTTP" class="wide">URL <input name="url" placeholder="http://localhost:8080/health" autocomplete="off"></label>
+      <label data-for="TCP JDBC MONGO REDIS TLS DNS">호스트 <input name="host" autocomplete="off"></label>
+      <label data-for="TCP JDBC MONGO REDIS TLS">포트 <input name="port" type="number" min="1" max="65535"></label>
+      <label data-for="JDBC MONGO"><span id="database-label">DB 이름</span> <input name="database" autocomplete="off"></label>
+      <label data-for="JDBC MONGO REDIS">계정 <input name="username" autocomplete="off"></label>
+      <label data-for="JDBC MONGO REDIS">비밀번호 <input name="password" type="password" autocomplete="new-password"></label>
+      <button type="submit">추가</button>
+    </form>
+    <p class="hint">추가한 대상은 메모리에만 있고 재시작하면 사라집니다. 계속 쓸 대상은 설정 파일의 chaos.targets에 적으세요.</p>
+  </section>
+  </div>
+
+  <div id="view-call" hidden>
+  <section>
+    <h2>호출 보내기</h2>
+    <form id="send">
+      <label>메서드
+        <select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select>
+      </label>
+      <label class="wide">URL <input name="url" required placeholder="http://localhost:8080/" autocomplete="off"></label>
+      <label class="block">헤더 <textarea name="headers" rows="2" placeholder="이름: 값 (한 줄에 하나)"></textarea></label>
+      <label class="block">본문 <textarea name="body" rows="3"></textarea></label>
+      <label>연결 제한(ms) <input name="connectTimeoutMs" type="number" min="1" max="60000" value="3000" required></label>
+      <label>읽기 제한(ms) <input name="readTimeoutMs" type="number" min="1" max="60000" value="5000" required></label>
+      <label>재시도 <input name="retry" type="number" min="0" max="5" value="0" required></label>
+      <label><input name="keepAlive" type="checkbox" checked> 연결 재사용</label>
+      <label><input name="followRedirects" type="checkbox"> 리다이렉트 따라가기</label>
+      <button type="submit" class="primary">보내기</button>
+    </form>
+    <div id="sent" class="result" aria-live="polite" hidden></div>
+    <form id="burst" class="sub">
+      <span>위 설정으로 반복 호출</span>
+      <label>횟수 <input name="count" type="number" min="1" value="100" required></label>
+      <label>동시 <input name="concurrency" type="number" min="1" value="5" required></label>
+      <button type="submit">반복 시작</button>
+    </form>
+    <div id="burst-result" class="result" hidden></div>
+  </section>
+
+  <section>
+    <h2>고장 난 서버</h2>
+    <form id="fault">
+      <label>고장 종류
+        <select name="mode">
+          <option value="HANG">응답하지 않음</option><option value="RESET">연결 강제 종료 (RST)</option>
+          <option value="DRIP">아주 느린 응답</option><option value="TRUNCATE">응답 도중 끊김</option>
+          <option value="GARBAGE">HTTP가 아닌 응답</option>
+        </select>
+      </label>
+      <label>시간(분) <input name="minutes" type="number" min="1" value="10" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <div id="fault-result" class="result" hidden></div>
+  </section>
+
+  <section>
+    <h2>호출 받기</h2>
+    <form id="channel">
+      <label>채널 <input name="channel" list="channels" required maxlength="40" pattern="[A-Za-z0-9_\-]+" title="영문, 숫자, -, _" value="default" autocomplete="off"></label>
+      <datalist id="channels"></datalist>
+      <button type="submit">열기</button>
+      <button id="channel-remove" type="button">채널 삭제</button>
+    </form>
+    <p class="hint">받는 주소: <code id="hook-url"></code></p>
+    <h3>응답 규칙</h3>
+    <form id="rule">
+      <div id="steps" class="block"></div>
+      <button id="step-add" type="button">응답 추가</button>
+      <label>콜백 대상 <select name="targetId"><option value="">보내지 않음</option></select></label>
+      <label>콜백 지연(ms) <input name="afterMs" type="number" min="0" max="60000" value="1000" required></label>
+      <button type="submit" class="primary">규칙 저장</button>
+    </form>
+    <p class="hint">위에서부터 정한 횟수만큼 응답하고 마지막 응답을 계속 반복합니다. 비워 두면 200을 돌려줍니다.</p>
+    <h3>받은 요청</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>시각</th><th>IP</th><th>요청</th><th>응답</th><th>크기</th><th></th></tr></thead>
+        <tbody id="received"></tbody>
+      </table>
+    </div>
+    <div id="received-detail" class="result" hidden></div>
+  </section>
+
+  <section>
+    <h2>보낸 호출</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>시각</th><th>요청</th><th>결과</th><th>시간</th><th>시도</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+  </section>
+  </div>
 </main>
 <script src="app.js"></script>
+<script src="net.js"></script>
 </body>
 </html>

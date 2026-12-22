@@ -4,4 +4,7 @@ package com.example.chaoslab.util;
 public interface JsonCodec {
 
     String write(Object value);
+
+    /** 객체는 Map, 배열은 List로 읽는다. JSON이 아니면 IllegalArgumentException. */
+    Object read(String json);
 }

@@ -1,6 +1,6 @@
 # jvm-chaos-lab 설계서
 
-작성일 2026-12-22 · 상태: 1단계까지 구현됨, 2단계부터 미구현
+작성일 2026-12-22 · 상태: 2단계까지 구현됨, 3단계부터 미구현
 
 ## 1. 목적과 범위
 
@@ -275,14 +275,9 @@ chaos:
 
 WAS의 DataSource는 다른 앱과 같이 쓸 수 있으므로 **점검만 하고 누수 테스트에는 쓰지 않는다**. JNDI 이름은 설정 파일에서만 등록할 수 있다.
 
-Kafka, MQ, SMTP는 우선 TCP로 확인하고, 필요하면 `ConnectionProbe` 구현을 추가한다.
+Kafka, MQ, SMTP는 우선 TCP로 확인하고, 필요하면 `conn/Prober`에 종류를 추가한다.
 
-```java
-public interface ConnectionProbe {
-    TargetType type();
-    ProbeResult probe(Target target, ProbeOptions options);
-}
-```
+앱이 쓰는 기본 DB는 `primary`라는 이름으로 항상 목록에 있고 대여 → 검증 쿼리로 점검한다. MongoDB는 `ping`이 인증 없이도 성공하므로 컬렉션 목록 조회까지 해서 권한을 확인하고, 레플리카셋이 알려주는 다른 주소로는 접속하지 않는다.
 
 ### 5-3. API
 
@@ -290,7 +285,7 @@ public interface ConnectionProbe {
 |---|---|---|
 | GET | `/api/conn/targets` | 목록과 마지막 결과 (비밀번호 제외) |
 | POST | `/api/conn/targets` | 추가 |
-| DELETE | `/api/conn/targets/{id}` | 삭제. 풀도 닫음 |
+| DELETE | `/api/conn/targets/{id}` | 삭제. 점검할 때마다 새로 접속하므로 닫을 풀은 없음 |
 | POST | `/api/conn/targets/{id}/test` | 하나 점검. `count`, `intervalMs`로 반복 |
 | POST | `/api/conn/test-all` | 전체 병렬 점검 |
 | POST | `/api/conn/monitor` | 주기 점검 Job. 끊기고 복구된 시각을 기록 |
@@ -317,10 +312,17 @@ public interface ConnectionProbe {
 | `CONNECT_REFUSED` | 즉시 거절 | 프로세스 미기동, 포트 오류 |
 | `CONNECT_TIMEOUT` | 응답 없음 | 방화벽 drop, 라우팅 |
 | `READ_TIMEOUT` | 연결 후 응답 없음 | 상대 처리 지연 |
+| `TOTAL_TIMEOUT` | 조금씩 응답이 오지만 전체 제한 시간 초과 | 느린 전송. Read Timeout으로는 못 잡음 |
 | `RESET` | 상대가 연결을 끊음 | 유휴 타임아웃, L4, 프로세스 종료 |
+| `INCOMPLETE_RESPONSE` | 응답 도중 끊김 | 상대 프로세스 종료, 프록시 제한 |
+| `PROTOCOL_ERROR` | 예상한 프로토콜이 아님 | 포트 오류 |
+| `UNREACHABLE` | 상대까지 가는 경로 없음 | 라우팅, 네트워크 단절 |
 | `TLS_FAILED` | 핸드셰이크 실패 | 인증서 만료, 프로토콜 불일치 |
 | `AUTH_FAILED` | 인증 거절 | 계정 정보 |
 | `POOL_TIMEOUT` | 풀에서 대여 실패 | 커넥션 누수, 풀 크기 부족 |
+| `UNEXPECTED_STATUS` | 기대한 상태 코드가 아님 | 상대 앱 오류, 인증 필요 |
+| `NOT_ALLOWED` | 허용 목록에 없는 주소 | `chaos.outbound.allowed-hosts` 설정 |
+| `NOT_FOUND` | JNDI 이름이나 DataSource가 없음 | WAS 리소스 설정 |
 
 ## 6. 호출 주고받기
 
@@ -345,7 +347,8 @@ public interface ConnectionProbe {
 - 결과에는 상태, 헤더, 본문 앞부분, 단계별 시간, `errorType`, 시도 횟수를 담는다.
 - 클라이언트는 Apache HttpClient 5를 세 세대 공통으로 쓴다. JDK `HttpURLConnection`은 PATCH를 지원하지 않고 실패한 POST를 몰래 재시도할 수 있어서 장애 테스트에 맞지 않는다.
 - HttpClient 풀을 작게 잡아 **외부 API 지연 때문에 호출 풀이 고갈되는 상황**도 재현한다.
-- `X-Request-Id`와 `traceparent`는 받은 값을 그대로 전달하고, 없으면 `X-Request-Id`만 만든다. `relay`는 홉 수를 헤더로 세어 5번에서 끊는다.
+- `X-Request-Id`와 `traceparent`는 받은 값을 그대로 전달하고, 없으면 `X-Request-Id`만 만든다. `relay`는 홉 수를 헤더로 세어 5번에서 끊고, 다음 서버에 토큰을 넘기는 것은 `forwardToken`을 켰을 때만 한다.
+- 호출 하나는 재시도와 리다이렉트를 포함해 60초를 넘지 않는다. 재시도는 연결 오류와 502, 503, 504에만 한다. 이력의 URL에서 쿼리는 지운다.
 
 ### 6-2. 받기 (`/hook/{channel}/**`)
 
@@ -372,7 +375,7 @@ public interface ConnectionProbe {
 
 위 규칙은 두 번 503을 준 뒤 성공시켜 상대의 **재시도 로직**을 검증하고, 응답 2초 뒤에 **비동기 콜백**을 보낸다. 마지막 항목은 계속 반복된다.
 
-채널당 최근 100건, 본문은 64KB까지 메모리에 보관한다. `Authorization`, `Cookie`와 이름에 `token`, `secret`, `password`가 들어간 헤더는 가려서 저장한다. 가린 헤더는 `replay` 때도 전송되지 않는다.
+채널당 최근 100건, 본문은 64KB까지 메모리에 보관한다. `Authorization`, `Cookie`와 이름에 `token`, `secret`, `password`가 들어간 헤더는 가려서 저장한다. 가린 헤더는 `replay` 때도 전송되지 않는다. 콜백은 400 미만으로 응답한 요청에만 보낸다. 콜백으로 온 호출에는 다시 콜백하지 않아 서로 끝없이 부르는 일을 막는다.
 
 ### 6-3. 고장 난 서버 흉내 (`/api/call/fault-server`)
 
@@ -522,6 +525,7 @@ MongoDB는 동작 방식이 달라 다음과 같이 대응한다.
 이 앱은 서버에서 임의 주소를 호출할 수 있으므로 그대로 두면 내부망 침투 통로가 된다.
 
 - 자기 자신, 설정에 등록된 대상, `chaos.outbound.allowed-hosts`에 있는 주소만 호출한다.
+- `127.0.0.1`에만 연 환경에서는 localhost의 다른 포트도 허용한다. 쓰는 사람이 이미 직접 접속할 수 있는 곳이다. 외부에 연 환경과 외장 WAS에서는 자기 포트만 허용한다.
 - 화면에서 대상을 추가할 때도 같은 허용 목록을 적용한다.
 - 클라우드 메타데이터 주소(`169.254.169.254` 등 링크 로컬)는 항상 막는다.
 - DNS 해석 후의 IP로 검사하고 그 IP로 접속한다. 리다이렉트를 따라갈 때도 매번 다시 검사한다.
@@ -538,7 +542,7 @@ MongoDB는 동작 방식이 달라 다음과 같이 대응한다.
 | 디스크 | 1회 1,024MB, 최소 2GB는 남김 | 1회 256MB, 최소 10GB는 남김 |
 | 로그 | 100,000줄 | 10,000줄 |
 | 응답 지연, 슬로우 쿼리 | 300초 | 60초 |
-| 동시 응답 지연 | 제한 없음 | 워커 수의 10%. 모르면 10개 |
+| 동시 응답 지연 | 100개 | 10개 |
 | 커넥션 누수 | 풀 최대 크기 + 5 | 같음 |
 | 배치 건수 | 10,000건 | 같음 |
 | 페이로드, 업로드 | 100MB | 50MB |
@@ -576,7 +580,7 @@ jvm-chaos-lab/
 ├── pom.xml, mvnw
 ├── build.gradle, settings.gradle, gradle.properties, gradlew
 ├── Dockerfile, compose.yml
-├── scripts/               verify-matrix.sh, verify-lane.sh, verify-tomcat.sh
+├── scripts/               verify-matrix.sh, verify-lane.sh, verify-tomcat.sh, verify-db.sh
 ├── docs/DESIGN.md
 └── src/
     ├── main/
@@ -585,7 +589,7 @@ jvm-chaos-lab/
     │   │   ├── config/        설정 바인딩, DataSource, Swagger
     │   │   ├── controller/    System, Jvm, Cpu, Thread, Db, Web, Io, Conn, Call, Hook, Job
     │   │   ├── service/       시나리오 구현
-    │   │   ├── conn/          Target, ConnectionProbe와 구현
+    │   │   ├── conn/          Target, Prober(단계별 점검), 오류 분류
     │   │   ├── db/            LabDatabase, DbDialect, MongoDB 구현
     │   │   ├── call/          발신, 수신 기록, 응답 규칙, FaultServer
     │   │   ├── job/           Job, JobRegistry, ControlServer
@@ -628,11 +632,14 @@ jvm-chaos-lab/
 
 **0단계 결과 (2026-12-22):** 32개 조합이 모두 Docker(Linux arm64)에서 빌드, 테스트, 실행됐다. 같은 war를 Tomcat 9, 10.1, 11에 두 이름으로 배포해, 컨텍스트 파일의 설정이 한쪽에만 적용되고 내렸다가 다시 올려도 옆 앱이 계속 응답하는 것을 확인했다. 실제 DB 접속과 Tomcat이 아닌 WAS는 아직 확인하지 않았다.
 
+**2단계 결과 (2026-12-22):** PostgreSQL 16, MySQL 8.4, MariaDB 11, Oracle Free 23, MongoDB 7(단독), Redis 7 컨테이너에 Boot 2, 3, 4 빌드로 각각 접속해 정상 접속, 잘못된 비밀번호, 연결 거부를 구분하는 것을 확인했다. 감시 중에 DB를 껐다 켜서 끊김과 복구가 기록되는 것도 확인했다. Boot 2와 Boot 4 빌드를 함께 띄워 503 두 번 뒤 성공, 콜백, 연쇄 호출이 동작했다. Tomcat 3종에서 드라이버를 모두 쓴 뒤 내렸을 때 남는 스레드가 없었다. 이 과정에서 MongoDB 드라이버의 전역 정리 스레드가 남는 문제를 찾아 고쳤다. MongoDB 레플리카셋, WAS의 JNDI DataSource, Tomcat이 아닌 WAS는 아직 확인하지 않았다.
+
 | 명령 | 용도 | 걸린 시간 |
 |---|---|---|
 | `scripts/verify-matrix.sh` | 세대별 대표 4개 조합 | 약 1~2분 |
 | `scripts/verify-matrix.sh full` | 전체 32개 조합 | 약 9분 (첫 실행, 동시 3개) |
 | `scripts/verify-tomcat.sh` | Tomcat 3종 배포. 먼저 위 명령으로 war를 만들어야 함 | 약 1분 |
+| `scripts/verify-db.sh <jar>` | 실제 DB 6종 연결 점검 | 약 1분 (이미지를 받은 뒤) |
 
 Gradle은 선택한 Java 버전의 JDK를 설치된 것 중에서 찾고, Maven은 `JAVA_HOME`을 쓴다. 해당 버전이 없으면 위 스크립트처럼 Docker로 확인한다.
 

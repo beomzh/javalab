@@ -4,10 +4,17 @@
 
 ## [Unreleased]
 
-> 첫 공개입니다. CPU 부하 테스트와 안전장치까지 있고, 다른 장애 재현 기능은 아직 없습니다. 영향도: optional
+> 첫 공개입니다. 연결 점검, 호출 보내기와 받기, CPU 부하 테스트와 안전장치까지 있고, DB와 JVM 장애 재현은 아직 없습니다. 영향도: optional
 
 ### Added
 
+- **연결 점검**: DB 5종, Redis, HTTP, TCP, TLS, DNS를 단계별로 점검해 어느 단계에서 왜 실패했는지 알려줍니다. 반복 점검, 전체 점검, 끊김과 복구를 기록하는 감시도 됩니다. — 관련 파일: `conn/`
+- **호출 보내기**: 타임아웃, 재시도, 리다이렉트를 정해 호출하고 시도별 결과를 봅니다. 반복 호출은 응답 시간과 커넥션 풀 상태를 집계합니다. — 관련 파일: `call/CallClient.java`, `call/CallService.java`
+- **호출 받기**: `/hook/{채널}`로 온 요청을 기록하고, 정해 둔 순서대로 응답하거나 콜백을 보냅니다. 비밀 값이 들어가는 헤더는 가립니다. — 관련 파일: `call/HookService.java`
+- **고장 난 서버**: 응답 없음, 연결 강제 종료, 느린 응답, 도중 끊김, HTTP가 아닌 응답을 재현합니다. — 관련 파일: `call/FaultServer.java`
+- **외부 호출 제한**: `chaos.targets`와 `chaos.outbound.allowed-hosts`에 적은 주소에만 접속합니다. 클라우드 메타데이터 주소는 항상 막습니다. — 관련 파일: `guard/OutboundGuard.java`
+- **WAS에서 내릴 때 DB 드라이버 정리**: JDBC 드라이버 등록과 MySQL, MongoDB 드라이버의 스레드가 WAS에 남지 않습니다. — 관련 파일: `conn/DriverCleanup.java`
+- **실제 DB 검증 스크립트**: `scripts/verify-db.sh`가 DB 6종 컨테이너로 연결 점검을 확인합니다.
 - **CPU 부하 테스트**: 스레드 수와 시간을 정해 부하를 줍니다. 상한을 넘는 값은 줄이지 않고 거부하며, 외장 WAS에서는 상한이 낮아집니다. — 관련 파일: `service/CpuSpikeScenario.java`
 - **전체 중지와 제어 포트**: 화면이나 `POST /api/reset`으로 모두 멈춥니다. WAS 스레드가 모두 막혀도 9090 포트의 제어 화면에서 멈출 수 있습니다. — 관련 파일: `job/`
 - **토큰 인증**: 외장 WAS에 올리거나 주소를 외부로 열면 `chaos.token` 없이는 모든 요청을 거부합니다. 이전에는 `/api/system/info`를 인증 없이 볼 수 있었습니다. — 관련 파일: `guard/AccessPolicy.java`
@@ -21,5 +28,10 @@
 - **검증 스크립트**: Docker로 32개 빌드 조합과 Tomcat 9, 10.1, 11 배포를 확인합니다. — 관련 파일: `scripts/`
 - **설계서**: 앞으로 구현할 기능과 안전장치를 정리했습니다. — 관련 파일: `docs/DESIGN.md`
 - **MIT 라이선스**: 누구나 무료로 쓰고 고치고 배포할 수 있습니다. — 관련 파일: `LICENSE`
+
+### Fixed
+
+- **Java 8에서 빠지던 종료 이력**: 테스트를 중지하면 끝난 기록이 이력 파일에 남지 않던 문제를 고쳤습니다. 이제 모든 Java 버전에서 남습니다. — 관련 파일: `guard/AuditLog.java`
+- **중지 직후 남던 스레드**: 중지가 끝났다고 알릴 때 스레드가 아주 잠깐 남아 있을 수 있었습니다. 이제 스레드가 사라질 때까지 기다린 뒤 알립니다. — 관련 파일: `job/Job.java`
 
 [Unreleased]: https://github.com/beomzh/javalab/commits/main

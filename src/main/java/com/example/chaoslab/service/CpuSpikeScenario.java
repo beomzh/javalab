@@ -4,8 +4,6 @@ import com.example.chaoslab.guard.Limits;
 import com.example.chaoslab.guard.Scenario;
 import com.example.chaoslab.job.Job;
 import com.example.chaoslab.job.ScenarioRunner;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -18,9 +16,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** 지정한 스레드 수만큼 코어를 쉬지 않고 쓴다. */
 @Service
 public class CpuSpikeScenario {
-
-    static final Scenario SCENARIO =
-            new Scenario("cpu-spike", "CPU 부하", Scenario.Risk.MEDIUM, Scenario.Scope.HOST);
 
     /** 스스로 끝나지 못했을 때를 위한 여유. */
     private static final int EXPIRY_MARGIN_SECONDS = 10;
@@ -37,21 +32,13 @@ public class CpuSpikeScenario {
         this.runner = runner;
     }
 
-    @Configuration
-    static class Registration {
-        @Bean
-        Scenario cpuSpike() {
-            return SCENARIO;
-        }
-    }
-
     public Job start(int threads, int seconds) {
-        Limits.require("threads", threads, limits.cpuThreads());
-        Limits.require("seconds", seconds, limits.cpuSeconds());
+        Limits.require("threads", threads, limits.get(Limits.Key.CPU_THREADS));
+        Limits.require("seconds", seconds, limits.get(Limits.Key.CPU_SECONDS));
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("threads", threads);
         params.put("seconds", seconds);
-        return runner.start(SCENARIO, params, seconds + EXPIRY_MARGIN_SECONDS, job -> burn(job, threads, seconds));
+        return runner.start(Scenario.CPU_SPIKE, params, seconds + EXPIRY_MARGIN_SECONDS, job -> burn(job, threads, seconds));
     }
 
     private static void burn(Job job, int threads, int seconds) throws InterruptedException {

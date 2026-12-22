@@ -40,6 +40,8 @@ dependencies {
 
     implementation "org.springframework.boot:spring-boot-starter-${boot == '4' ? 'webmvc' : 'web'}"
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.apache.httpcomponents.client5:httpclient5'
+    implementation 'org.mongodb:mongodb-driver-sync'
 
     // DB는 실행할 때 고르므로 드라이버를 모두 넣는다
     runtimeOnly 'com.h2database:h2'
@@ -47,7 +49,6 @@ dependencies {
     runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'com.oracle.database.jdbc:ojdbc8'
-    runtimeOnly 'org.mongodb:mongodb-driver-sync'
 
     if (war) {
         providedRuntime bom

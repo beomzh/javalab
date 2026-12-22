@@ -3,13 +3,22 @@ spring:
     name: jvm-chaos-lab
   datasource:
     # DB 프로필이 없으면 H2를 쓴다
-    url: jdbc:h2:mem:chaoslab;DB_CLOSE_DELAY=-1
+    # DB_CLOSE_DELAY를 쓰지 않는다. war를 내릴 때 풀이 닫히면 DB도 함께 정리돼야 한다
+    url: jdbc:h2:mem:chaoslab
     username: sa
     password: ""
     hikari:
       # DB가 꺼져 있어도 앱은 뜬다
       initialization-fail-timeout: -1
       connection-timeout: 5000
+  servlet:
+    multipart:
+      # /hook으로 받은 multipart 본문을 원문 그대로 기록하려면 미리 해석하면 안 된다
+      resolve-lazily: true
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   sql:
     init:
       mode: never
@@ -17,6 +26,10 @@ spring:
     # 드라이버만 있어도 localhost:27017에 접속을 시도하므로 끈다. Boot 4에는 이 클래스가 없고, 없으면 무시된다.
     exclude:
       - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
+
+logging:
+  level:
+    org.mongodb.driver: warn
 
 # 외장 WAS에서는 무시되고 WAS 설정을 따른다
 server:
@@ -39,3 +52,16 @@ chaos:
   # limits:
   #   cpu-threads: 4
   #   cpu-seconds: 60
+  outbound:
+    # 연결 점검과 호출을 허용할 곳. 예: api.example.com, 10.0.0.5:5432, *.internal.example.com
+    # 아래 targets에 적은 주소는 자동으로 허용된다.
+    allowed-hosts: []
+    # 호출 커넥션 풀 크기. 작게 두면 상대가 느릴 때 풀이 고갈되는 상황을 재현할 수 있다.
+    pool-size: 10
+  fault-server:
+    address: 127.0.0.1
+  # 연결 점검 대상 (docs/DESIGN.md 5-1)
+  # targets:
+  #   - { id: order-db, type: JDBC, vendor: postgres, host: db1, port: 5432, database: orders, username: app, password: "${ORDER_DB_PASSWORD}" }
+  #   - { id: pay-api, type: HTTP, url: "https://pay.example.com/health" }
+  targets: []

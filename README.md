@@ -4,7 +4,7 @@
 
 같은 소스를 Spring Boot 2.7 / 3.5 / 4.2, Java 8 ~ 21, jar / war로 빌드할 수 있어 서버에 있는 WAS에 맞춰 올릴 수 있습니다.
 
-> **개발 중입니다.** 지금은 CPU 부하 테스트와 중지, 잠금, 이력 같은 안전장치까지 구현돼 있습니다. 다른 장애 테스트는 순서대로 추가합니다.
+> **개발 중입니다.** 지금은 연결 점검, 호출 보내기와 받기, CPU 부하 테스트와 안전장치까지 구현돼 있습니다. 다른 장애 테스트는 순서대로 추가합니다.
 
 [설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
 
@@ -30,11 +30,31 @@ curl http://localhost:8080/api/system/info
 
 WAS가 멈춰 화면이 응답하지 않으면 별도 포트로 열리는 제어 화면(http://localhost:9090)에서 모두 중지할 수 있습니다.
 
+## 할 수 있는 일
+
+| 화면 | 기능 |
+|---|---|
+| 연결 | DB(PostgreSQL, MySQL, MariaDB, Oracle, MongoDB), Redis, HTTP, TCP, TLS, DNS를 단계별로 점검해 **어디서 막혔는지** 보여줍니다. 주기적으로 감시하며 끊기고 복구된 시각을 남깁니다. |
+| 호출 | 타임아웃과 재시도를 정해 호출을 보내고, 반복 호출의 응답 시간을 집계합니다. `/hook/{채널}`로 받은 요청을 기록하고 정해 둔 응답(예: 503 두 번 뒤 200)과 콜백을 보냅니다. 응답 없음, 연결 끊김 같은 고장 난 서버도 띄울 수 있습니다. |
+| 상태 | 실행 환경, CPU 부하, 실행 내역과 이력을 보고 모두 중지합니다. |
+
+연결 대상은 화면에서 추가하거나 설정 파일에 적습니다. 화면에서 추가한 것은 재시작하면 사라집니다.
+
+```yaml
+chaos:
+  targets:
+    - { id: order-db, type: JDBC, vendor: postgres, host: db1, port: 5432, database: orders, username: app, password: "${ORDER_DB_PASSWORD}" }
+  outbound:
+    allowed-hosts: ["api.example.com", "10.0.0.5:8080"]
+```
+
 ## 안전장치
 
 - **토큰:** 이 PC에서만 접근할 때는 필요 없습니다. 외장 WAS에 올리거나 주소를 외부로 열면 `chaos.token`(16자 이상)을 설정해야 하고, 없으면 모든 요청을 거부합니다.
 - **잠금:** 위험한 테스트는 `chaos` 프로필로 실행한 뒤 잠금까지 풀어야 쓸 수 있고, 30분 뒤 자동으로 다시 잠깁니다.
 - **공용 WAS 보호:** 외장 WAS에서는 JVM 전체에 영향을 주는 테스트를 막고 상한을 낮춥니다.
+- **호출 제한:** 설정에 적은 주소에만 접속합니다. 이 PC에서만 쓸 때는 localhost의 다른 포트도 됩니다. 클라우드 메타데이터 주소는 항상 막습니다.
+- **받는 주소:** `/hook`은 외부 시스템이 부르므로 토큰이 없어도 됩니다. 외부에 연 환경에서는 응답 규칙을 저장한 채널만 받습니다.
 - **이력:** 누가 언제 무엇을 실행했는지 실행 전에 `{chaos.home}/logs/audit.log`에 남깁니다.
 
 토큰을 쓰는 환경에서 API를 직접 부르는 예입니다. 상태를 바꾸는 요청에는 `X-Chaos-Client` 헤더가 필요합니다.
@@ -60,13 +80,13 @@ WAS에 맞춰 고릅니다. 버전이 맞지 않는 war는 동작하지 않습�
 - Gradle은 선택한 버전의 JDK를 설치된 것 중에서 찾고, Maven은 `JAVA_HOME`을 씁니다.
 - 외장 Tomcat에서 이 앱에만 설정을 적용하는 방법은 [설계서 4-6](docs/DESIGN.md)에 있습니다.
 
-H2, MySQL, MariaDB, PostgreSQL, Oracle, MongoDB 드라이버가 모두 들어 있습니다. DB를 화면에서 고르는 기능은 아직 없습니다.
+H2, MySQL, MariaDB, PostgreSQL, Oracle, MongoDB 드라이버가 모두 들어 있습니다. DB에 장애를 일으키는 기능은 아직 없고 연결 점검만 됩니다.
 
 ## 진행 상황
 
 - [x] 0단계: 빌드 조합, 실행 환경 감지
 - [x] 1단계: 전체 중지, 별도 제어 포트, 토큰과 자동 잠금, 실행 이력
-- [ ] 2단계: 연결 테스트, 호출 보내기와 받기
+- [x] 2단계: 연결 테스트, 호출 보내기와 받기
 - [ ] 3단계: DB 장애
 - [ ] 4단계: JVM, 스레드, 웹, I/O 장애
 - [ ] 5단계: 분석 가이드
@@ -79,7 +99,7 @@ Docker가 필요합니다. 조합마다 빌드, 테스트, 실행까지 확인�
 scripts/verify-matrix.sh
 ```
 
-전체 32개 조합은 `scripts/verify-matrix.sh full`, 외장 Tomcat 배포는 그다음에 `scripts/verify-tomcat.sh`로 확인합니다.
+전체 32개 조합은 `scripts/verify-matrix.sh full`, 외장 Tomcat 배포는 그다음에 `scripts/verify-tomcat.sh`로 확인합니다. 실제 DB 6종의 연결 점검은 `scripts/verify-db.sh <jar>`로 확인하며 python3도 필요합니다.
 
 ## 라이선스
 

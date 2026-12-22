@@ -3,7 +3,9 @@
 
   var MODES = { SAFE: '안전 모드', LOCKED: '잠김', UNLOCKED: '잠금 해제됨' };
   var STATES = { RUNNING: '실행 중', COMPLETED: '완료', STOPPED: '중지됨', EXPIRED: '시간 만료', FAILED: '실패' };
-  var EVENTS = { START: '시작', END: '끝남', STOP: '중지', STOP_ALL: '전체 중지', REJECTED: '거부됨', LOCK: '잠금', UNLOCK: '잠금 해제' };
+  var EVENTS = { START: '시작', END: '끝남', STOP: '중지', STOP_ALL: '전체 중지', REJECTED: '거부됨', LOCK: '잠금', UNLOCK: '잠금 해제',
+                 CONN_TEST: '연결 점검', TARGET_ADD: '대상 추가', TARGET_REMOVE: '대상 삭제', CALL: '호출',
+                 HOOK_RULE: '응답 규칙', HOOK_REMOVE: '채널 삭제' };
   var SECTIONS = { runtime: '실행 형태', java: 'Java', memory: '메모리', pool: 'DB 커넥션 풀', os: 'OS',
                    limits: '컨테이너 제한', guardrails: '1회 실행 상한', build: '빌드' };
   var failures = 0, controlPort = 9090;
@@ -15,13 +17,14 @@
   $('token').value = sessionStorage.getItem('token') || '';
 
   // war는 경로가 달라지므로 상대 경로로 부른다
-  function call(method, path) {
+  function call(method, path, body, timeoutMs) {
     var headers = { 'X-Chaos-Client': 'dashboard' };
     var token = sessionStorage.getItem('token'), operator = sessionStorage.getItem('operator');
     if (token) headers['X-Chaos-Token'] = token;
     if (operator) headers['X-Operator'] = encodeURIComponent(operator);
-    var abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, 5000);
-    return fetch(path, { method: method, headers: headers, signal: abort.signal }).then(function (response) {
+    if (body) headers['Content-Type'] = 'application/json';
+    var abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, timeoutMs || 5000);
+    return fetch(path, { method: method, headers: headers, signal: abort.signal, body: body ? JSON.stringify(body) : undefined }).then(function (response) {
       return response.json().then(function (body) {
         if (!response.ok) throw Object.assign(new Error((body.error && body.error.message) || 'HTTP ' + response.status), { answered: true });
         return body.data;
@@ -46,7 +49,7 @@
   function text(key, value) {
     if (value && typeof value === 'object' && 'committed' in value) return mb(value.used) + ' / 최대 ' + mb(value.max);
     if (key === 'memoryLimitBytes') return mb(value);
-    if (Array.isArray(value)) return value.length ? value.join(', ') : '없음';
+    if (Array.isArray(value)) return value.length ? value.map(function (v) { return text('', v); }).join(', ') : '없음';
     if (value == null) return '-';
     if (typeof value === 'object') return Object.keys(value).map(function (k) { return k + ' ' + text(k, value[k]); }).join(', ');
     return value === '' ? '/' : String(value);
@@ -73,6 +76,8 @@
     var max = data.guardrails, form = $('cpu');
     form.threads.max = max.cpuThreads; form.seconds.max = max.cpuSeconds;
     $('cpu-hint').textContent = '코어 ' + data.os.processors + '개. 최대 ' + max.cpuThreads + '스레드, ' + max.cpuSeconds + '초까지 실행할 수 있습니다.';
+    document.querySelectorAll('input[name=minutes]').forEach(function (input) { input.max = max.jobMinutes; });
+    $('burst').count.max = max.callCount; $('burst').concurrency.max = max.callConcurrency;
 
     var box = $('info'); box.textContent = '';
     Object.keys(SECTIONS).forEach(function (name) {
@@ -122,6 +127,7 @@
         if (failures) show('error', '');
         failures = 0;
         renderInfo(r[0]); renderJobs(r[1]); renderAudit(r[2]);
+        if (window.Lab.onRefresh) return window.Lab.onRefresh(r[1]);
       }).catch(function (e) {
         failures++;
         if (e.answered) show('error', e.message);
@@ -146,6 +152,18 @@
   };
   $('unlock').onclick = function () { act(call('POST', 'api/chaos/unlock')); };
   $('lock').onclick = function () { act(call('POST', 'api/chaos/lock')); };
+
+  function route() {
+    var view = /^#(conn|call)$/.test(location.hash) ? location.hash.slice(1) : 'status';
+    ['status', 'conn', 'call'].forEach(function (name) { $('view-' + name).hidden = name !== view; });
+    document.querySelectorAll('nav a').forEach(function (a) {
+      if (a.hash === '#' + view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    window.Lab.view = view;
+  }
+  window.Lab = { $: $, call: call, act: act, text: text, time: time, cells: cells, empty: empty, show: show, refresh: refresh };
+  window.addEventListener('hashchange', function () { route(); refresh(); });
+  route();
 
   (function loop() { refresh().then(function () { setTimeout(loop, 2000); }); })();
 })();
