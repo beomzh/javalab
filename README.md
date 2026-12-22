@@ -6,7 +6,7 @@
 
 > **개발 중입니다.** 지금은 빌드 구성과 실행 환경 조회만 구현돼 있습니다. 장애 재현 기능과 토큰 인증은 아직 없으니 다른 사람이 접근할 수 있는 서버에는 올리지 마세요.
 
-[설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md)
+[설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
 
 ## 빠른 시작
 
@@ -63,3 +63,7 @@ scripts/verify-matrix.sh
 ```
 
 전체 32개 조합은 `scripts/verify-matrix.sh full`, 외장 Tomcat 배포는 그다음에 `scripts/verify-tomcat.sh`로 확인합니다.
+
+## 라이선스
+
+소스는 [MIT](LICENSE)입니다. 빌드한 jar와 war에는 DB 드라이버 등 외부 라이브러리가 들어가므로, 파일을 배포할 때는 각 라이브러리의 라이선스를 따로 확인하세요.

@@ -14,5 +14,6 @@
 - **DB 없이도 기동**: 설정한 DB에 접속할 수 없어도 앱이 뜹니다.
 - **검증 스크립트**: Docker로 32개 빌드 조합과 Tomcat 9, 10.1, 11 배포를 확인합니다. — 관련 파일: `scripts/`
 - **설계서**: 앞으로 구현할 기능과 안전장치를 정리했습니다. — 관련 파일: `docs/DESIGN.md`
+- **MIT 라이선스**: 누구나 무료로 쓰고 고치고 배포할 수 있습니다. — 관련 파일: `LICENSE`
 
-[Unreleased]: https://github.com/beomzh/jvm-chaos-lab/commits/main
+[Unreleased]: https://github.com/beomzh/javalab/commits/main
