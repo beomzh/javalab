@@ -4,7 +4,7 @@
 
 같은 소스를 Spring Boot 2.7 / 3.5 / 4.2, Java 8 ~ 21, jar / war로 빌드할 수 있어 서버에 있는 WAS에 맞춰 올릴 수 있습니다.
 
-> **개발 중입니다.** 지금은 빌드 구성과 실행 환경 조회만 구현돼 있습니다. 장애 재현 기능과 토큰 인증은 아직 없으니 다른 사람이 접근할 수 있는 서버에는 올리지 마세요.
+> **개발 중입니다.** 지금은 CPU 부하 테스트와 중지, 잠금, 이력 같은 안전장치까지 구현돼 있습니다. 다른 장애 테스트는 순서대로 추가합니다.
 
 [설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
 
@@ -28,6 +28,23 @@ http://localhost:8080 에서 실행 환경을 볼 수 있고, 같은 내용을 A
 curl http://localhost:8080/api/system/info
 ```
 
+WAS가 멈춰 화면이 응답하지 않으면 별도 포트로 열리는 제어 화면(http://localhost:9090)에서 모두 중지할 수 있습니다.
+
+## 안전장치
+
+- **토큰:** 이 PC에서만 접근할 때는 필요 없습니다. 외장 WAS에 올리거나 주소를 외부로 열면 `chaos.token`(16자 이상)을 설정해야 하고, 없으면 모든 요청을 거부합니다.
+- **잠금:** 위험한 테스트는 `chaos` 프로필로 실행한 뒤 잠금까지 풀어야 쓸 수 있고, 30분 뒤 자동으로 다시 잠깁니다.
+- **공용 WAS 보호:** 외장 WAS에서는 JVM 전체에 영향을 주는 테스트를 막고 상한을 낮춥니다.
+- **이력:** 누가 언제 무엇을 실행했는지 실행 전에 `{chaos.home}/logs/audit.log`에 남깁니다.
+
+토큰을 쓰는 환경에서 API를 직접 부르는 예입니다. 상태를 바꾸는 요청에는 `X-Chaos-Client` 헤더가 필요합니다.
+
+```bash
+curl -X POST -H "X-Chaos-Token: $CHAOS_TOKEN" -H "X-Chaos-Client: curl" "http://localhost:8080/api/cpu/spike?threads=2&seconds=30"
+```
+
+설정 항목은 [application.yml](src/main/resources/application.yml)에 있습니다.
+
 ## 어떤 버전으로 빌드하나
 
 WAS에 맞춰 고릅니다. 버전이 맞지 않는 war는 동작하지 않습니다.
@@ -48,7 +65,7 @@ H2, MySQL, MariaDB, PostgreSQL, Oracle, MongoDB 드라이버가 모두 들어 �
 ## 진행 상황
 
 - [x] 0단계: 빌드 조합, 실행 환경 감지
-- [ ] 1단계: 전체 중지, 별도 제어 포트, 토큰과 자동 잠금, 실행 이력
+- [x] 1단계: 전체 중지, 별도 제어 포트, 토큰과 자동 잠금, 실행 이력
 - [ ] 2단계: 연결 테스트, 호출 보내기와 받기
 - [ ] 3단계: DB 장애
 - [ ] 4단계: JVM, 스레드, 웹, I/O 장애

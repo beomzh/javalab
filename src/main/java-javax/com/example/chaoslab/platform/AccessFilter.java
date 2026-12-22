@@ -1,0 +1,52 @@
+package com.example.chaoslab.platform;
+
+import com.example.chaoslab.controller.ApiResponse;
+import com.example.chaoslab.guard.Caller;
+import com.example.chaoslab.guard.ChaosException;
+import com.example.chaoslab.guard.WebAccess;
+import com.example.chaoslab.util.JsonCodec;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import javax.servlet.FilterChain;
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
+/** 접근 규칙을 적용한다. 판단은 공통 코드인 WebAccess가 한다. */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+class AccessFilter extends OncePerRequestFilter {
+
+    private final WebAccess access;
+    private final JsonCodec json;
+
+    AccessFilter(WebAccess access, JsonCodec json) {
+        this.access = access;
+        this.json = json;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain chain) throws ServletException, IOException {
+        response.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+        try {
+            String path = request.getRequestURI().substring(request.getContextPath().length());
+            access.check(request.getMethod(), path, request::getHeader);
+        } catch (ChaosException e) {
+            response.setStatus(e.getStatus());
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(json.write(ApiResponse.error(e.getCode(), e.getMessage())));
+            return;
+        }
+        Caller.set(Caller.of(request.getHeader(Caller.HEADER), request.getRemoteAddr()));
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            Caller.set(null);
+        }
+    }
+}

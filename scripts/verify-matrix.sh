@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 case "${1:-quick}" in
   # 묶음 = Java:도구:Boot 세대:패키징. 한 묶음은 컨테이너 하나에서 차례로 실행한다.
-  quick) lanes="8:gradle:2:war 17:maven:3:jar 21:gradle:4:war" ;;
+  quick) lanes="8:gradle:2:war 17:maven:3:jar,war 21:gradle:4:war" ;;
   full)  lanes=""
          for tool in gradle maven; do
            lanes="$lanes 17:$tool:2,3,4:jar,war 21:$tool:2,3,4:jar,war 8:$tool:2:jar,war 11:$tool:2:jar,war"

@@ -13,24 +13,36 @@ verify() {
   fail() { echo "FAIL $image $(basename "$war"): $1"; docker logs --tail 40 "$name" 2>&1 | sed 's/^/    /' >&2; exit 1; }
   [ -f "$war" ] || { echo "FAIL $image: $war 없음"; exit 1; }
 
+  local token=verify-token-0123456789
   mkdir "$dir/app" "$dir/context"
   cp "$war" "$dir/app/chaos-lab.war"
-  printf 'chaos:\n  exclusive-jvm: true\n' >"$dir/app/chaos-lab.yml"
+  printf 'chaos:\n  exclusive-jvm: true\n  token: %s\n' "$token" >"$dir/app/chaos-lab.yml"
   cat >"$dir/context/chaos-lab.xml" <<'X'
 <Context docBase="/opt/chaos-lab/chaos-lab.war">
   <Parameter name="spring.profiles.active" value="chaos"/>
   <Parameter name="spring.config.additional-location" value="file:/opt/chaos-lab/chaos-lab.yml"/>
 </Context>
 X
+  # 옆 앱: 토큰만 같고 나머지는 기본값. 제어 포트가 겹쳐도 떠야 하므로 일부러 바꾸지 않는다
+  cat >"$dir/context/other.xml" <<X
+<Context docBase="/opt/other/other.war">
+  <Parameter name="chaos.token" value="$token"/>
+</Context>
+X
   docker create --name "$name" --memory 1g -p 127.0.0.1::8080 "$image" >/dev/null
   docker cp -q "$dir/app" "$name:/opt/chaos-lab"
-  docker cp -q "$dir/app/chaos-lab.war" "$name:/usr/local/tomcat/webapps/other.war"
+  docker cp -q "$dir/app" "$name:/opt/other"
   docker start "$name" >/dev/null
+  docker exec "$name" mv /opt/other/chaos-lab.war /opt/other/other.war
   docker exec "$name" mkdir -p conf/Catalina/localhost
   docker cp -q "$dir/context/chaos-lab.xml" "$name:/usr/local/tomcat/conf/Catalina/localhost/chaos-lab.xml"
   port=$(docker port "$name" 8080 | sed 's/.*://')
 
-  info() { curl -s -m 5 "http://127.0.0.1:$port/$1/api/system/info" || true; }
+  call() { # 메서드, 경로
+    curl -s -m 5 -X "$1" -H "X-Chaos-Token: $token" -H 'X-Chaos-Client: verify' "http://127.0.0.1:$port/$2" || true
+  }
+  code() { curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/$1" || true; }
+  info() { call GET "$1/api/system/info"; }
   wait_for() { # 경로, 포함할 문자열
     for _ in $(seq 60); do body=$(info "$1"); [[ $body == *"$2"* ]] && return 0; sleep 1; done; return 1
   }
@@ -38,30 +50,43 @@ X
   [[ $body == *'"profiles":["chaos"]'* ]] || fail "컨텍스트 파일의 프로필이 적용되지 않음: $body"
   [[ $body == *'"sharedJvm":false'* ]] || fail "추가 설정 파일이 적용되지 않음: $body"
   [[ $body == *'"contextPath":"/chaos-lab"'* ]] || fail "컨텍스트 경로가 다름: $body"
+  [[ $body == *'"available":true'* ]] || fail "제어 포트가 열리지 않음: $body"
+  docker cp -q "$dir/context/other.xml" "$name:/usr/local/tomcat/conf/Catalina/localhost/other.xml"
   wait_for other '"deployment":"EXTERNAL_WAS"' || fail "옆 앱이 뜨지 않음"
   [[ $body == *'"profiles":[]'* && $body == *'"sharedJvm":true'* ]] || fail "설정이 옆 앱에 샘: $body"
+  [[ $body == *'"available":false'* ]] || fail "제어 포트 충돌을 알리지 않음: $body"
+  [ "$(code chaos-lab/api/system/info)" = 401 ] || fail "토큰 없이 조회됨"
   curl -sf "http://127.0.0.1:$port/chaos-lab/" | grep -q jvm-chaos-lab || fail "대시보드가 열리지 않음"
+
+  # 부하를 켜 둔 채로 내려도 스레드와 제어 포트가 남지 않아야 한다
+  [[ $(call POST 'chaos-lab/api/cpu/spike?threads=1&seconds=60') == *'"state":"RUNNING"'* ]] || fail "CPU 부하가 시작되지 않음"
 
   # 컨텍스트 파일을 지우면 내려가고, 다시 넣으면 올라온다
   docker exec "$name" rm conf/Catalina/localhost/chaos-lab.xml
   for _ in $(seq 40); do
-    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/chaos-lab/api/system/info")" = 404 ] && break; sleep 1
+    [ "$(code chaos-lab/)" = 404 ] && break; sleep 1
   done
   [[ $(info chaos-lab) != *'"success":true'* ]] || fail "내려가지 않음"
   [[ $(info other) == *'"success":true'* ]] || fail "내린 뒤 옆 앱이 응답하지 않음"
   docker exec "$name" test -f /opt/chaos-lab/chaos-lab.yml || fail "내릴 때 설정 파일이 삭제됨"
   docker cp -q "$dir/context/chaos-lab.xml" "$name:/usr/local/tomcat/conf/Catalina/localhost/chaos-lab.xml"
   wait_for chaos-lab '"profiles":["chaos"]' || fail "다시 배포되지 않음"
+  [[ $body == *'"available":true'* ]] || fail "다시 배포한 뒤 제어 포트가 열리지 않음: $body"
   if docker logs "$name" 2>&1 | grep -E 'memory leak|failed to stop it|failed to unregister'; then
     fail "내릴 때 정리되지 않은 자원이 있음"
   fi
   echo "OK $image $(basename "$war")"
 }
 
-m=build/matrix
 if [ "${1:-}" = one ]; then verify "$2" "$3"; exit; fi
-printf '%s\n' \
-  "tomcat:9.0-jdk17 $(ls $m/*-boot2-java8.war | head -1)" \
-  "tomcat:10.1-jdk21 $(ls $m/*-boot3-java*.war | head -1)" \
-  "tomcat:11.0-jdk21 $(ls $m/*-boot4-java21.war | head -1)" |
+
+war() { # 세대에 맞는 war 하나. 없으면 건너뛰지 않고 실패한다
+  local found
+  found=$(find build/matrix -maxdepth 1 -name "*-boot$1-java*.war" 2>/dev/null | sort | head -1)
+  [ -n "$found" ] || { echo "FAIL boot$1 war가 없습니다. scripts/verify-matrix.sh를 먼저 실행하세요" >&2; return 1; }
+  echo "$found"
+}
+boot2=$(war 2); boot3=$(war 3); boot4=$(war 4)
+# Tomcat 이미지의 Java가 war의 Java 이상이어야 한다
+printf '%s\n' "tomcat:9.0-jdk17 $boot2" "tomcat:10.1-jdk21 $boot3" "tomcat:11.0-jdk21 $boot4" |
   xargs -P 3 -L 1 "$0" one

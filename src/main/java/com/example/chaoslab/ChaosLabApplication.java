@@ -1,12 +1,15 @@
 package com.example.chaoslab;
 
 import com.example.chaoslab.env.Deployment;
+import com.example.chaoslab.guard.ChaosProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.support.SpringBootServletInitializer;
 
 @SpringBootApplication
+@EnableConfigurationProperties(ChaosProperties.class)
 public class ChaosLabApplication extends SpringBootServletInitializer {
 
     public static void main(String[] args) {

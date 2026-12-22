@@ -1,6 +1,6 @@
 # jvm-chaos-lab 설계서
 
-작성일 2026-12-22 · 상태: 0단계 구현됨, 1단계부터 미구현
+작성일 2026-12-22 · 상태: 1단계까지 구현됨, 2단계부터 미구현
 
 ## 1. 목적과 범위
 
@@ -489,6 +489,7 @@ MongoDB는 동작 방식이 달라 다음과 같이 대응한다.
 | GET | `/api/jobs` | 실행 중이거나 최근에 끝난 Job |
 | POST | `/api/jobs/{id}/stop` | 하나 중지 |
 | POST | `/api/reset` | 전체 초기화. 항목별 성공 여부 반환 |
+| POST | `/api/chaos/unlock`, `/api/chaos/lock` | 잠금 해제(이미 풀려 있으면 연장), 다시 잠그기. 잠그면 실행 중인 Job도 멈춤 |
 | GET | `/api/audit` | 최근 실행 이력 |
 | GET | `/api/system/preflight` | 시나리오별 실행 가능 여부 |
 
@@ -501,17 +502,18 @@ MongoDB는 동작 방식이 달라 다음과 같이 대응한다.
 {"success": false, "error": {"code": "LIMIT_EXCEEDED", "message": "seconds는 최대 300입니다"}, "requestId": "..."}
 ```
 
-오류 코드: `CHAOS_DISABLED`(403), `CHAOS_LOCKED`(403), `UNAUTHORIZED`(401), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
+오류 코드: `TOKEN_NOT_CONFIGURED`(401), `HOST_NOT_ALLOWED`(403), `CLIENT_HEADER_REQUIRED`(403), `AUDIT_FAILED`(500), `CHAOS_DISABLED`(403), `CHAOS_LOCKED`(403), `UNAUTHORIZED`(401), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
 
 ## 9. 안전장치
 
 ### 9-1. 접근 제어
 
 - jar 실행은 8080과 9090 모두 기본으로 `127.0.0.1`에만 연다.
-- 공용 WAS의 서비스 포트는 누구나 접근할 수 있다고 본다. **조회를 포함한 모든 `/api`에 토큰을 요구**하고, 토큰이 설정되지 않았으면 전부 거부한다. 제어 포트는 `127.0.0.1`에만 열고 SSH 터널로 접속한다.
+- 주소를 `127.0.0.1` 밖으로 열거나 외장 WAS에 배포하면 외부에 열린 환경으로 본다. **조회를 포함해 화면 파일을 뺀 모든 요청에 토큰(16자 이상)을 요구**하고, 토큰이 없거나 짧으면 전부 거부한다.
+- 토큰 없이 쓰는 로컬에서는 `Host`가 localhost일 때만 받는다. 외부 도메인을 127.0.0.1로 돌려 브라우저의 출처 검사를 피하는 공격(DNS rebinding)을 막는다.
+- 공용 WAS에서도 제어 포트는 `127.0.0.1`에만 열고 SSH 터널로 접속한다.
 - 잠깐 쓰는 용도라 사용자별 계정은 두지 않는다. 공용 토큰과 `X-Operator`로 기록을 남긴다.
 - 컨테이너에서는 `0.0.0.0`으로 열되 호스트 쪽 포트 매핑을 `127.0.0.1`로 제한한다.
-- 외부에 열려 있는데 `chaos.token`이 없으면 앱은 뜨지만 `chaos` 기능은 **잠금을 해제할 수 없다**.
 - 상태를 바꾸는 요청은 `X-Chaos-Client` 헤더를 요구한다. 다른 웹사이트가 사용자의 브라우저로 localhost를 호출하는 것을 막는다. 토큰을 쓰면 `X-Chaos-Token`도 확인한다.
 - `/hook`은 외부 시스템이 부르므로 인증 없이 열되, 외부에 열린 환경에서는 미리 만든 채널만 받고 크기와 보관 건수로 제한한다. 규칙 설정과 기록 조회는 인증 대상이다.
 
@@ -549,7 +551,7 @@ MongoDB는 동작 방식이 달라 다음과 같이 대응한다.
 
 `{chaos.home}/logs/audit.log`에 JSON 한 줄씩 남긴다: 시각, 실행자(`X-Operator` 헤더 또는 IP), 시나리오, 파라미터, 결과, Job ID. 실행 **전**에 먼저 기록해야 JVM이 죽어도 원인이 남는다. 비밀번호와 토큰은 기록하지 않는다. `X-Operator`는 본인이 적는 값이므로 참고용이다.
 
-로그 폭탄이 이력을 밀어내지 않도록 파일을 분리한다.
+로그 폭탄이 이력을 밀어내지 않도록 파일을 분리한다. 10MB를 넘으면 `audit.log.1`로 넘긴다. 이력을 쓸 수 없으면 새 테스트는 거부하고, 중지는 그대로 진행한다.
 
 ## 10. 대시보드
 
@@ -628,7 +630,7 @@ jvm-chaos-lab/
 
 | 명령 | 용도 | 걸린 시간 |
 |---|---|---|
-| `scripts/verify-matrix.sh` | 세대별 대표 3개 조합 | 약 1분 20초 (첫 실행) |
+| `scripts/verify-matrix.sh` | 세대별 대표 4개 조합 | 약 1~2분 |
 | `scripts/verify-matrix.sh full` | 전체 32개 조합 | 약 9분 (첫 실행, 동시 3개) |
 | `scripts/verify-tomcat.sh` | Tomcat 3종 배포. 먼저 위 명령으로 war를 만들어야 함 | 약 1분 |
 

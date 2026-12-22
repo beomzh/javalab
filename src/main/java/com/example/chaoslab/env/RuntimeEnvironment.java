@@ -54,9 +54,13 @@ public class RuntimeEnvironment {
         }
     }
 
+    public final boolean isExternalWas() {
+        return deployment() == Deployment.EXTERNAL_WAS;
+    }
+
     /** 다른 앱과 JVM을 나눠 쓰는지. 외장 WAS는 전용이라고 선언하지 않는 한 공용으로 본다. */
     public final boolean isSharedJvm() {
-        return deployment() == Deployment.EXTERNAL_WAS
+        return isExternalWas()
                 && !environment.getProperty("chaos.exclusive-jvm", Boolean.class, false);
     }
 

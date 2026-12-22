@@ -1,0 +1,151 @@
+(function () {
+  'use strict';
+
+  var MODES = { SAFE: '안전 모드', LOCKED: '잠김', UNLOCKED: '잠금 해제됨' };
+  var STATES = { RUNNING: '실행 중', COMPLETED: '완료', STOPPED: '중지됨', EXPIRED: '시간 만료', FAILED: '실패' };
+  var EVENTS = { START: '시작', END: '끝남', STOP: '중지', STOP_ALL: '전체 중지', REJECTED: '거부됨', LOCK: '잠금', UNLOCK: '잠금 해제' };
+  var SECTIONS = { runtime: '실행 형태', java: 'Java', memory: '메모리', pool: 'DB 커넥션 풀', os: 'OS',
+                   limits: '컨테이너 제한', guardrails: '1회 실행 상한', build: '빌드' };
+  var failures = 0, controlPort = 9090;
+
+  function $(id) { return document.getElementById(id); }
+  function show(id, message) { $(id).textContent = message || ''; $(id).hidden = !message; }
+
+  $('operator').value = sessionStorage.getItem('operator') || '';
+  $('token').value = sessionStorage.getItem('token') || '';
+
+  // war는 경로가 달라지므로 상대 경로로 부른다
+  function call(method, path) {
+    var headers = { 'X-Chaos-Client': 'dashboard' };
+    var token = sessionStorage.getItem('token'), operator = sessionStorage.getItem('operator');
+    if (token) headers['X-Chaos-Token'] = token;
+    if (operator) headers['X-Operator'] = encodeURIComponent(operator);
+    var abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, 5000);
+    return fetch(path, { method: method, headers: headers, signal: abort.signal }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) throw Object.assign(new Error((body.error && body.error.message) || 'HTTP ' + response.status), { answered: true });
+        return body.data;
+      });
+    }).finally(function () { clearTimeout(timer); });
+  }
+
+  function act(promise) {
+    return promise.then(function (data) { show('error', ''); return data; })
+      .catch(function (e) { show('error', e.answered ? e.message : '서버가 응답하지 않습니다. ' + controlHelp()); })
+      .then(function (data) { refresh(); return data; });
+  }
+
+  function controlHelp() {
+    var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    return local ? '제어 화면 http://' + location.hostname + ':' + controlPort + ' 에서 중지하세요.'
+      : '서버의 ' + controlPort + ' 포트로 SSH 터널을 열어 제어 화면에서 중지하세요.';
+  }
+
+  function mb(n) { return n == null ? '제한 없음' : (n / 1048576).toFixed(1) + ' MB'; }
+  function time(iso) { return iso ? new Date(iso).toLocaleTimeString('ko-KR', { hour12: false }) : '-'; }
+  function text(key, value) {
+    if (value && typeof value === 'object' && 'committed' in value) return mb(value.used) + ' / 최대 ' + mb(value.max);
+    if (key === 'memoryLimitBytes') return mb(value);
+    if (Array.isArray(value)) return value.length ? value.join(', ') : '없음';
+    if (value == null) return '-';
+    if (typeof value === 'object') return Object.keys(value).map(function (k) { return k + ' ' + text(k, value[k]); }).join(', ');
+    return value === '' ? '/' : String(value);
+  }
+  function cells(row, values) { values.forEach(function (v) { row.insertCell().textContent = v; }); }
+  function empty(body, columns, message) {
+    var cell = body.insertRow().insertCell(); cell.colSpan = columns; cell.textContent = message;
+  }
+
+  function renderInfo(data) {
+    var mode = data.chaos.mode, left = data.chaos.remainingSeconds;
+    $('mode').className = 'mode ' + mode;
+    $('mode').textContent = MODES[mode] + (left == null ? '' : ' (' + Math.ceil(left / 60) + '분 남음)');
+    $('unlock').hidden = mode === 'SAFE';
+    $('unlock').textContent = mode === 'UNLOCKED' ? '시간 연장' : '잠금 해제';
+    $('lock').hidden = mode !== 'UNLOCKED';
+    if (data.control.port) controlPort = data.control.port;
+
+    var warnings = [];
+    if (data.runtime.sharedJvm) warnings.push('다른 앱과 JVM을 공유하는 환경이라 JVM 전체에 영향을 주는 테스트는 차단됩니다.');
+    if (!data.control.available) warnings.push(data.control.problem + '. 화면이 멈추면 중지할 수 없습니다.');
+    show('warning', warnings.join(' '));
+
+    var max = data.guardrails, form = $('cpu');
+    form.threads.max = max.cpuThreads; form.seconds.max = max.cpuSeconds;
+    $('cpu-hint').textContent = '코어 ' + data.os.processors + '개. 최대 ' + max.cpuThreads + '스레드, ' + max.cpuSeconds + '초까지 실행할 수 있습니다.';
+
+    var box = $('info'); box.textContent = '';
+    Object.keys(SECTIONS).forEach(function (name) {
+      var h3 = document.createElement('h3'), table = document.createElement('table');
+      h3.textContent = SECTIONS[name]; table.className = 'pairs';
+      Object.keys(data[name]).forEach(function (key) {
+        var row = table.insertRow(), th = document.createElement('th');
+        th.scope = 'row'; th.textContent = key; row.appendChild(th); cells(row, [text(key, data[name][key])]);
+      });
+      box.appendChild(h3); box.appendChild(table);
+    });
+  }
+
+  function renderJobs(jobs) {
+    var running = jobs.filter(function (j) { return j.state === 'RUNNING'; }).length;
+    $('running').textContent = running ? running + '개 실행 중' : '';
+    // 다시 그리면 키보드 초점이 사라지므로 되돌린다
+    var focused = document.activeElement && document.activeElement.dataset.job;
+    var body = $('jobs'); body.textContent = '';
+    if (!jobs.length) return empty(body, 6, '아직 실행한 테스트가 없습니다.');
+    jobs.forEach(function (job) {
+      var row = body.insertRow();
+      var state = job.state === 'RUNNING' && job.stopRequested ? '중지하는 중' : STATES[job.state];
+      cells(row, [state + (job.error ? ': ' + job.error : ''), job.title, text('', job.params), time(job.startedAt), time(job.endedAt)]);
+      var cell = row.insertCell();
+      if (job.state !== 'RUNNING') return;
+      var button = document.createElement('button');
+      button.type = 'button'; button.textContent = '중지'; button.dataset.job = job.id;
+      button.onclick = function () { button.disabled = true; act(call('POST', 'api/jobs/' + job.id + '/stop')); };
+      cell.appendChild(button);
+      if (focused === job.id) button.focus();
+    });
+  }
+
+  function renderAudit(entries) {
+    var body = $('audit'); body.textContent = '';
+    if (!entries.length) return empty(body, 6, '아직 이력이 없습니다.');
+    entries.slice(0, 20).forEach(function (e) {
+      var detail = typeof e.detail === 'string' && STATES[e.detail] ? STATES[e.detail] : text('', e.detail);
+      cells(body.insertRow(), [time(e.time), e.operator || '-', e.ip, EVENTS[e.event] || e.event, e.jobId || e.scenario || '-', detail]);
+    });
+  }
+
+  function refresh() {
+    return Promise.all([call('GET', 'api/system/info'), call('GET', 'api/jobs'), call('GET', 'api/audit')])
+      .then(function (r) {
+        if (failures) show('error', '');
+        failures = 0;
+        renderInfo(r[0]); renderJobs(r[1]); renderAudit(r[2]);
+      }).catch(function (e) {
+        failures++;
+        if (e.answered) show('error', e.message);
+        else if (failures >= 2) show('error', '서버가 응답하지 않습니다. ' + controlHelp());
+      });
+  }
+
+  $('identity').onsubmit = function (event) {
+    event.preventDefault();
+    sessionStorage.setItem('operator', $('operator').value.trim());
+    sessionStorage.setItem('token', $('token').value);
+    refresh();
+  };
+  $('cpu').onsubmit = function (event) {
+    event.preventDefault();
+    act(call('POST', 'api/cpu/spike?' + new URLSearchParams(new FormData(event.target))));
+  };
+  $('stop-all').onclick = function () {
+    act(call('POST', 'api/reset')).then(function (result) {
+      if (result && result.restartRequired) show('error', '멈추지 못한 테스트가 있습니다. 앱을 재시작해야 합니다: ' + result.remaining.join(', '));
+    });
+  };
+  $('unlock').onclick = function () { act(call('POST', 'api/chaos/unlock')); };
+  $('lock').onclick = function () { act(call('POST', 'api/chaos/lock')); };
+
+  (function loop() { refresh().then(function () { setTimeout(loop, 2000); }); })();
+})();
