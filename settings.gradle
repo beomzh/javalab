@@ -1,0 +1,27 @@
+pluginManagement {
+    def javaVersion = providers.gradleProperty('javaVersion').getOrElse('17')
+    // boot를 지정하지 않으면 Java 버전으로 정한다: 8, 11 -> 2 / 17, 21 -> 3
+    def boot = providers.gradleProperty('boot').getOrElse(javaVersion in ['8', '11'] ? '2' : '3')
+    def allowed = ['2': ['8', '11', '17', '21'], '3': ['17', '21'], '4': ['17', '21']]
+    if (!allowed.containsKey(boot) || !(javaVersion in allowed[boot])) {
+        throw new GradleException("지원하지 않는 조합입니다: boot=${boot}, javaVersion=${javaVersion}. " +
+                "boot 2는 Java 8/11/17/21, boot 3과 4는 Java 17/21을 지원합니다.")
+    }
+    def defaults = ['2': '2.7.18', '3': '3.5.16', '4': '4.2.1']
+    def bootVersion = providers.gradleProperty('springBootVersion').getOrElse(defaults[boot])
+    if (!bootVersion.startsWith(boot + '.')) {
+        throw new GradleException("springBootVersion=${bootVersion}은 boot=${boot} 세대가 아닙니다.")
+    }
+    gradle.ext.boot = boot
+    gradle.ext.javaVersion = javaVersion
+
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    plugins {
+        id 'org.springframework.boot' version bootVersion
+    }
+}
+
+rootProject.name = 'jvm-chaos-lab'

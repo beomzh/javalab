@@ -1,0 +1,39 @@
+package com.example.chaoslab.platform;
+
+import org.slf4j.MDC;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import javax.servlet.FilterChain;
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.UUID;
+
+/** 받은 X-Request-Id를 이어 쓰고, 없거나 형식이 맞지 않으면 새로 만든다. */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+class RequestIdFilter extends OncePerRequestFilter {
+
+    private static final String HEADER = "X-Request-Id";
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain chain) throws ServletException, IOException {
+        String id = request.getHeader(HEADER);
+        // 로그에 그대로 남으므로 줄바꿈 등이 섞인 값은 받지 않는다
+        if (id == null || !id.matches("[A-Za-z0-9._-]{1,64}")) {
+            id = UUID.randomUUID().toString();
+        }
+        MDC.put("requestId", id);
+        response.setHeader(HEADER, id);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            MDC.remove("requestId");
+        }
+    }
+}

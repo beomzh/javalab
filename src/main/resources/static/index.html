@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jvm-chaos-lab</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.6 system-ui, sans-serif; max-width: 860px; margin: 32px auto; padding: 0 16px; }
+  h1 { font-size: 22px; } h2 { font-size: 16px; margin: 24px 0 4px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #8884; vertical-align: top; overflow-wrap: anywhere; }
+  th { width: 180px; font-weight: 500; opacity: .7; }
+  #notice { padding: 10px 12px; border-left: 4px solid #d97706; background: #d9770622; }
+</style>
+</head>
+<body>
+<h1>jvm-chaos-lab</h1>
+<p id="notice" role="status" hidden></p>
+<main id="info">불러오는 중...</main>
+<script>
+  var titles = { runtime: '실행 형태', java: 'Java', memory: '메모리', threads: '활성 스레드', pool: 'DB 커넥션 풀',
+                 os: 'OS', limits: '컨테이너 제한', build: '빌드' };
+  var main = document.getElementById('info'), notice = document.getElementById('notice');
+
+  function mb(n) { return n == null ? '제한 없음' : (n / 1048576).toFixed(1) + ' MB'; }
+  function text(key, value) {
+    if (value && typeof value === 'object' && 'committed' in value) return mb(value.used) + ' / 최대 ' + mb(value.max);
+    if (key === 'memoryLimitBytes') return mb(value);
+    if (Array.isArray(value)) return value.length ? value.join(', ') : '없음';
+    if (value == null) return '-';
+    return value === '' ? '/' : String(value);
+  }
+  function row(table, key, value) {
+    var tr = table.insertRow(), th = document.createElement('th');
+    th.textContent = key; tr.appendChild(th); tr.insertCell().textContent = text(key, value);
+  }
+  function show(message) { notice.textContent = message; notice.hidden = !message; }
+
+  function render(data) {
+    main.textContent = '';
+    Object.keys(titles).forEach(function (name) {
+      var h2 = document.createElement('h2'), table = document.createElement('table');
+      h2.textContent = titles[name];
+      if (typeof data[name] === 'object') Object.keys(data[name]).forEach(function (k) { row(table, k, data[name][k]); });
+      else row(table, 'count', data[name]);
+      main.appendChild(h2); main.appendChild(table);
+    });
+    show(data.runtime.sharedJvm ? '다른 앱과 JVM을 공유하는 환경입니다. JVM 전체에 영향을 주는 테스트는 차단 대상입니다.' : '');
+  }
+  function load() {
+    // war는 경로가 달라지므로 상대 경로로 부른다
+    fetch('api/system/info').then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (body) { render(body.data); })
+      .catch(function (e) { show('상태를 가져오지 못했습니다: ' + e.message); })
+      .then(function () { setTimeout(load, 2000); });
+  }
+  load();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: jvm-chaos-lab
+  datasource:
+    # DB 프로필이 없으면 H2를 쓴다
+    url: jdbc:h2:mem:chaoslab;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    hikari:
+      # DB가 꺼져 있어도 앱은 뜬다
+      initialization-fail-timeout: -1
+      connection-timeout: 5000
+  sql:
+    init:
+      mode: never
+  autoconfigure:
+    # 드라이버만 있어도 localhost:27017에 접속을 시도하므로 끈다. Boot 4에는 이 클래스가 없고, 없으면 무시된다.
+    exclude:
+      - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
+
+# 외장 WAS에서는 무시되고 WAS 설정을 따른다
+server:
+  address: 127.0.0.1
+  port: 8080
+
+chaos:
+  # 이 앱만 쓰는 JVM일 때만 true. 외장 WAS에서 JVM 전체에 영향을 주는 테스트를 연다.
+  exclusive-jvm: false

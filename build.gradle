@@ -1,0 +1,97 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot'
+}
+
+def boot = gradle.ext.boot
+def targetJava = gradle.ext.javaVersion as int
+def packaging = findProperty('packaging')
+if (!(packaging in ['jar', 'war'])) {
+    throw new GradleException("packaging은 jar 또는 war만 가능합니다: ${packaging}")
+}
+def war = packaging == 'war'
+if (war) {
+    apply plugin: 'war'
+}
+
+group = 'com.example'
+version = '0.1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(targetJava)
+    }
+}
+
+// 세대별로 갈리는 소스는 폴더를 조합해 컴파일한다 (docs/DESIGN.md 3-2)
+sourceSets.main.java.srcDirs = [
+        'src/main/java',
+        boot == '2' ? 'src/main/java-javax' : 'src/main/java-jakarta',
+        boot == '4' ? 'src/main/java-jackson3' : 'src/main/java-jackson2'
+]
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    def bom = platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation bom
+
+    implementation "org.springframework.boot:spring-boot-starter-${boot == '4' ? 'webmvc' : 'web'}"
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+
+    // DB는 실행할 때 고르므로 드라이버를 모두 넣는다
+    runtimeOnly 'com.h2database:h2'
+    runtimeOnly 'com.mysql:mysql-connector-j'
+    runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
+    runtimeOnly 'org.postgresql:postgresql'
+    runtimeOnly 'com.oracle.database.jdbc:ojdbc8'
+    runtimeOnly 'org.mongodb:mongodb-driver-sync'
+
+    if (war) {
+        providedRuntime bom
+        providedRuntime "org.springframework.boot:spring-boot-starter-tomcat${boot == '4' ? '-runtime' : ''}"
+    }
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-parameters'
+}
+
+springBoot {
+    buildInfo {
+        properties {
+            def extra = [
+                    'tool'          : "Gradle ${gradle.gradleVersion}".toString(),
+                    'packaging'     : packaging,
+                    'bootGeneration': boot,
+                    'javaTarget'    : targetJava.toString()
+            ]
+            // Boot 2.7은 Map, 3.x부터는 MapProperty
+            if (boot == '2') {
+                additional = extra
+            } else {
+                additional.set(extra)
+            }
+        }
+    }
+}
+
+def archive = "jvm-chaos-lab-boot${boot}-java${targetJava}"
+tasks.named(war ? 'bootWar' : 'bootJar') {
+    archiveFileName = "${archive}.${packaging}"
+}
+tasks.named('jar') { enabled = false }
+if (war) {
+    tasks.named('war') { enabled = false }
+    tasks.named('bootJar') { enabled = false }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
