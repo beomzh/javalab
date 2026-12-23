@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-23
+
 > 첫 공개입니다. JVM, 스레드, 웹, 디스크 장애 재현과 연결 점검, 호출 보내기와 받기, 안전장치가 있습니다. DB는 연결만 확인하고 장애를 일으키지 않습니다. 영향도: optional
 
 ### Added
@@ -45,4 +47,5 @@
 - **Java 8에서 빠지던 종료 이력**: 테스트를 중지하면 끝난 기록이 이력 파일에 남지 않던 문제를 고쳤습니다. 이제 모든 Java 버전에서 남습니다. — 관련 파일: `guard/AuditLog.java`
 - **중지 직후 남던 스레드**: 중지가 끝났다고 알릴 때 스레드가 아주 잠깐 남아 있을 수 있었습니다. 이제 스레드가 사라질 때까지 기다린 뒤 알립니다. — 관련 파일: `job/Job.java`
 
-[Unreleased]: https://github.com/beomzh/javalab/commits/main
+[Unreleased]: https://github.com/beomzh/javalab/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/beomzh/javalab/releases/tag/v0.1.0
