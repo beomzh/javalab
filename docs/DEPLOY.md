@@ -2,12 +2,33 @@
 
 공용 서버의 Tomcat에 잠깐 올려 테스트하고 내리는 방법입니다. Tomcat 9, 10.1, 11에 해당합니다.
 
+전체 순서는 이렇습니다. 처음이면 위에서부터 그대로 따라 하세요.
+
+1. [어디에 올릴까](#어디에-올릴까) 정하기
+2. [war 준비](#1-war-준비)
+3. [설정 파일](#2-설정-파일) 두 개 만들기
+4. [테스트용 인스턴스](#3-a-테스트용-인스턴스-띄우기) 또는 [쓰고 있는 Tomcat](#3-b-쓰고-있는-tomcat에-올리기)에 올리기
+5. [내 PC에서 접속하기](#4-내-pc에서-접속하기)
+6. [첫 테스트](#5-첫-테스트)
+7. [내리기](#7-내리기)
+
+만들어지는 파일은 모두 두 폴더 안에 있습니다. 설치된 Tomcat의 `webapps`에는 아무것도 넣지 않습니다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `/opt/javalab/javalab.war` | 앱 |
+| `/opt/javalab/javalab.yml` | 토큰, 점검할 DB 등 설정. 비밀번호가 있으므로 다른 계정이 읽지 못하게 함 |
+| `/opt/javalab/javalab.xml` | 앱과 설정의 위치를 Tomcat에 알려주는 컨텍스트 파일. Tomcat에 복사하면 올라가고 빼면 내려감 |
+| `/opt/javalab/data` | 실행 이력과 테스트 파일. 앱이 만듦 |
+| `/opt/javalab-tomcat` | 테스트용 인스턴스의 설정과 로그 (A 방식만) |
+
 ## 어디에 올릴까
 
 | | A. 테스트용 인스턴스를 따로 띄움 (권장) | B. 쓰고 있는 Tomcat에 같이 올림 |
 |---|---|---|
 | 다른 앱에 주는 영향 | CPU와 디스크만 공유 | **JVM 전체를 공유** |
-| 할 수 있는 테스트 | 모두 | 힙, Metaspace, 스레드 고갈처럼 JVM 전체에 영향을 주는 것은 막힘 |
+| 할 수 있는 테스트 | 모두 | JVM 전체에 영향을 주는 것은 막힘: 힙, Direct, Metaspace, 강제 GC, WAS 스레드 고갈, 대량 스레드, 재시작해야 풀리는 데드락 |
+| 이럴 때 | 장애를 내 볼 때 | 연결 점검과 호출만 할 때, WAS에 등록된 DataSource를 점검할 때 |
 | JVM 옵션 | 자유롭게 정함 | 바꾸려면 다른 앱도 재시작 |
 | 준비 | 포트 두 개 | 없음 |
 
@@ -15,13 +36,30 @@
 
 ## 1. war 준비
 
-Tomcat 버전에 맞는 war를 만듭니다([버전 표](../README.md#어떤-버전으로-빌드하나)). 버전이 맞지 않으면 배포는 되어도 앱이 열리지 않습니다. Tomcat 10.1이면 다음과 같습니다.
+**서버의 버전 확인.** 서버에서 실행합니다. 경로는 서버의 Tomcat 설치 경로로 바꾸세요.
 
-```sh
-./gradlew build -Ppackaging=war
+```bash
+export CATALINA_HOME=/usr/local/tomcat
+$CATALINA_HOME/bin/version.sh | grep -E 'Server version|JVM Version'
 ```
 
-`build/libs/javalab-boot3-java17.war`를 서버로 옮깁니다. 이후 명령은 서버에서, **Tomcat을 실행하는 계정으로** 실행합니다. `/opt`에 쓸 수 없으면 다른 폴더로 바꾸세요.
+**빌드.** 내 PC의 소스 폴더에서 서버 버전에 맞는 명령을 **하나만** 실행합니다. `-Ppackaging=war`를 빼면 jar가 나옵니다.
+
+| Server version | JVM Version | 명령 | 결과 (`build/libs`) |
+|---|---|---|---|
+| Tomcat/9.0.x | 1.8 이상 | `./gradlew build -PjavaVersion=8 -Ppackaging=war` | `javalab-boot2-java8.war` |
+| Tomcat/10.1.x | 17 이상 | `./gradlew build -Ppackaging=war` | `javalab-boot3-java17.war` |
+| Tomcat/11.0.x | 17 이상 | `./gradlew build -Pboot=4 -Ppackaging=war` | `javalab-boot4-java17.war` |
+
+빌드하는 PC에는 JDK 17이 필요하고, Tomcat 9용 명령은 JDK 8도 설치돼 있어야 합니다. Tomcat 8.5와 10.0은 지원하지 않습니다. 버전이 맞지 않으면 배포는 되어도 앱이 열리지 않습니다. Maven 명령은 [버전 표](../README.md#어떤-버전으로-빌드하나)에 있습니다.
+
+**서버로 옮기기.** 이 문서의 나머지는 Tomcat 10.1을 예로 듭니다. 다른 버전이면 파일 이름을 바꾸세요.
+
+```sh
+scp build/libs/javalab-boot3-java17.war <계정>@<서버>:
+```
+
+이후 명령은 서버에서, **Tomcat을 실행하는 계정으로** 실행합니다. `/opt`에 쓸 수 없으면 다른 폴더로 바꾸고, 뒤에 나오는 경로도 모두 맞추세요.
 
 ```bash
 mkdir -p /opt/javalab
@@ -42,6 +80,19 @@ chaos:
   exclusive-jvm: true
 EOF
 )
+```
+
+다른 서버나 DB를 점검하려면 같은 파일에 주소를 적습니다. WAS에서는 **여기에 적은 곳에만** 접속합니다. 처음에는 건너뛰어도 되고, 나중에 고쳤다면 앱을 [다시 올려야](#6-war나-설정-바꾸기) 적용됩니다.
+
+```yaml
+chaos:
+  # 위에서 만든 token, home, exclusive-jvm은 그대로 두고 아래를 이어서 적는다
+  targets:
+    - { id: order-db, type: JDBC, vendor: oracle, host: 10.0.0.21, port: 1521, database: ORCLPDB1, username: app, password: "비밀번호" }
+    - { id: pay-api, type: HTTP, url: "https://pay.example.com/health" }
+  outbound:
+    # 화면에서 직접 입력해 점검하거나 호출할 곳
+    allowed-hosts: ["10.0.0.5:8080", "api.example.com"]
 ```
 
 이 앱에만 적용되는 컨텍스트 파일을 만듭니다. `CATALINA_OPTS`에 Spring 프로필을 넣으면 같은 Tomcat의 다른 Spring 앱까지 바뀌므로 쓰지 않습니다.
@@ -120,7 +171,21 @@ sleep 25
 curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:8080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
 ```
 
-`"sharedJvm":true`가 나와야 합니다. 이때 Tomcat의 주소가 밖에 열려 있으면 이 앱도 밖에서 보입니다. 화면은 누구나 열 수 있지만, 토큰이 없으면 아무것도 실행하거나 조회할 수 없습니다. `/hook`으로 시작하는 주소만 토큰 없이 요청을 받으며, 응답 규칙을 저장한 채널만 해당합니다.
+`"sharedJvm":true`가 나와야 합니다.
+
+**WAS에 등록된 DataSource 점검.** 운영 앱이 쓰는 것과 같은 커넥션 풀에서 연결을 하나 빌려 간단한 쿼리를 하고 바로 돌려줍니다. `server.xml`의 `GlobalNamingResources`에 `jdbc/orders`가 있다면, 컨텍스트 파일의 `<Context>` 안에 한 줄을 넣고
+
+```xml
+<ResourceLink name="jdbc/orders" global="jdbc/orders" type="javax.sql.DataSource"/>
+```
+
+설정 파일의 `targets`에 이렇게 적습니다.
+
+```yaml
+    - { id: was-ds, type: JDBC, jndi-name: "java:comp/env/jdbc/orders" }
+```
+
+**밖에서 보이는지 확인.** Tomcat의 주소가 밖에 열려 있으면 이 앱도 밖에서 보입니다. 화면은 누구나 열 수 있지만, 토큰이 없으면 아무것도 실행하거나 조회할 수 없습니다. `/hook`으로 시작하는 주소만 토큰 없이 요청을 받으며, 응답 규칙을 저장한 채널만 해당합니다.
 
 ## 4. 내 PC에서 접속하기
 
@@ -138,7 +203,48 @@ ssh -L 18080:localhost:18080 -L 9090:localhost:9090 <계정>@<서버>
 grep token /opt/javalab/javalab.yml
 ```
 
-## 5. 내리기
+## 5. 첫 테스트
+
+작은 테스트로 시작과 중지가 되는지 먼저 확인합니다. 화면에서는 이렇게 합니다.
+
+1. 이름과 토큰을 적고 "적용"을 누릅니다.
+2. "잠금 해제"를 누릅니다. 30분 뒤 자동으로 다시 잠깁니다.
+3. "장애" 화면의 "CPU 부하"에서 스레드 1개, 10초로 "시작"을 누릅니다.
+4. "상태" 화면에서 실행 중인지 보고, 서버의 `top`이나 모니터링 도구에서 CPU가 오르는지 확인합니다.
+5. 오른쪽 위 **전체 중지**를 누릅니다.
+
+서버에서 명령으로 하려면 다음과 같습니다. B 방식이면 `18080`을 `8080`으로 바꾸세요.
+
+```bash
+export BASE=http://localhost:18080/javalab CHAOS_TOKEN=$TOKEN
+api() { # 메서드, 경로, JSON 본문(선택)
+  curl -sS -X "$1" -H "X-Chaos-Client: curl" -H "X-Chaos-Token: $CHAOS_TOKEN" \
+    ${3:+-H "Content-Type: application/json" -d "$3"} "$BASE/$2"; echo
+}
+api POST api/chaos/unlock
+api POST "api/cpu/spike?threads=1&seconds=10"
+api GET api/jobs
+api POST api/reset
+```
+
+여기까지 되면 [사용법](USAGE.md)에서 원하는 테스트를 고르세요. 그 문서의 명령도 위의 `api`를 그대로 씁니다. WAS에서는 한 번에 실행할 수 있는 양이 더 작고, 정확한 값은 "상태" 화면의 "1회 실행 상한"에 나옵니다.
+
+## 6. war나 설정 바꾸기
+
+앱을 내리고, 파일을 바꾸고, 다시 올립니다. 올라가 있는 war를 바로 덮어쓰지 마세요. 아래는 A 방식이고, B 방식이면 `$CATALINA_BASE`를 `$CATALINA_HOME`으로 바꿉니다.
+
+```bash
+rm $CATALINA_BASE/conf/Catalina/localhost/javalab.xml
+sleep 15
+cp javalab-boot3-java17.war /opt/javalab/javalab.war
+cp /opt/javalab/javalab.xml $CATALINA_BASE/conf/Catalina/localhost/
+sleep 25
+api GET api/system/info | grep -oE '"mode":[^,}]*'
+```
+
+설정만 바꿨다면 war를 복사하는 줄은 빼도 됩니다. 원본 컨텍스트 파일은 `/opt/javalab/javalab.xml`에 그대로 있습니다.
+
+## 7. 내리기
 
 **쓰고 나면 바로 내리세요.** 먼저 실행 중인 테스트를 멈춥니다. `"restartRequired":true`가 나오면 이 앱만 내려서는 정리되지 않으니 Tomcat을 재시작해야 합니다. B 방식이면 포트를 `8080`으로 바꾸세요.
 
@@ -156,7 +262,7 @@ $CATALINA_HOME/bin/catalina.sh stop 30
 B 방식은 컨텍스트 파일을 빼면 그 앱만 내려갑니다. 잠시 뒤 404가 나오면 내려간 것입니다.
 
 ```bash
-mv $CATALINA_HOME/conf/Catalina/localhost/javalab.xml /opt/javalab/
+rm $CATALINA_HOME/conf/Catalina/localhost/javalab.xml
 sleep 15
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/javalab/
 ```
@@ -167,8 +273,11 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/javalab/
 
 | 증상 | 원인과 해결 |
 |---|---|
-| 404가 나옴 | war와 Tomcat 버전이 맞지 않는 경우가 가장 많습니다. Tomcat 9에 Boot 3 war를 올리면 오류 없이 404만 나옵니다. |
+| 404가 나옴 | 아직 뜨는 중일 수 있으니 30초쯤 기다려 보세요. 주소 끝에 `/javalab/`이 있는지도 확인합니다. |
+| 계속 404가 나옴 | war와 Tomcat 버전이 맞지 않는 경우가 가장 많습니다. Tomcat 9에 Boot 3 war를 올리면 오류 없이 404만 나옵니다. |
 | 401이 나옴 | 토큰이 없거나 틀렸습니다. 16자보다 짧아도 거부합니다. |
-| 화면에 제어 포트 경고가 나옴 | 9090을 다른 프로그램이 쓰고 있습니다. 설정 파일에 `chaos.control.port`를 넣으세요. |
+| 화면에 제어 포트 경고가 나옴 | 9090을 다른 프로그램이 쓰고 있습니다. 설정 파일의 `chaos:` 아래에 `control: { port: 19090 }`을 넣으세요. |
+| `TARGET_NOT_ALLOWED` | 허용하지 않은 주소입니다. 설정 파일의 `allowed-hosts`에 추가하고 앱을 다시 올리세요. |
+| 빌드 결과가 jar로 나옴 | `-Ppackaging=war`를 빠뜨렸습니다. |
 | "다른 앱과 JVM을 공유하는 환경" 이라며 막힘 | B 방식이라 막은 것입니다. A 방식으로 띄우세요. |
 | "안전 모드입니다" | 컨텍스트 파일의 `chaos` 프로필이 적용되지 않았습니다. 같은 이름의 시스템 속성이 있으면 그쪽이 우선합니다. |

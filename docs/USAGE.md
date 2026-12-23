@@ -16,7 +16,9 @@
 
 ## 1. 시작하기
 
-JDK 17로 빌드하고 실행합니다.
+**WAS에 올려 쓴다면** [WAS 배포 안내](DEPLOY.md)대로 올린 뒤 여기로 돌아오세요. 화면 주소는 `http://localhost:18080/javalab/`처럼 끝에 앱 이름이 붙습니다.
+
+**내 PC에서 바로 실행한다면** JDK 17로 빌드하고 실행합니다.
 
 ```sh
 ./gradlew bootJar
@@ -26,7 +28,7 @@ JDK 17로 빌드하고 실행합니다.
 java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
 ```
 
-http://localhost:8080 을 열면 화면이 네 개 있습니다.
+http://localhost:8080 (WAS는 위의 주소)을 열면 화면이 네 개 있습니다.
 
 | 화면 | 하는 일 |
 |---|---|
@@ -41,12 +43,13 @@ http://localhost:8080 을 열면 화면이 네 개 있습니다.
 2. **토큰**은 서버에 `chaos.token`을 설정했을 때만 적습니다. 이 PC에서만 쓰면 비워 둡니다.
 3. 위험한 테스트를 하려면 **잠금 해제**를 누릅니다. 30분 뒤 자동으로 잠기며, 그때 실행 중인 테스트도 멈춥니다. `chaos` 프로필 없이 실행하면 "안전 모드"라 이 버튼이 없습니다.
 
-**API로 쓰려면** 터미널에 아래를 한 번 넣습니다. 이 문서의 나머지 예는 이 함수를 씁니다. 토큰을 쓰면 `CHAOS_TOKEN`에 먼저 넣으세요.
+**API로 쓰려면** 터미널에 아래를 한 번 넣습니다. 이 문서의 나머지 예는 이 주소와 함수를 씁니다. **WAS라면 먼저** `export BASE=http://localhost:18080/javalab CHAOS_TOKEN=토큰`을 실행해 주소와 토큰을 정하세요. WAS 배포 안내의 "첫 테스트"를 했다면 이미 정해져 있습니다.
 
 ```bash
+BASE=${BASE:-http://localhost:8080}
 api() { # 메서드, 경로, JSON 본문(선택)
   curl -sS -X "$1" -H "X-Chaos-Client: curl" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" \
-    ${3:+-H "Content-Type: application/json" -d "$3"} "http://localhost:8080/$2"; echo
+    ${3:+-H "Content-Type: application/json" -d "$3"} "$BASE/$2"; echo
 }
 api GET api/system/info
 api POST api/chaos/unlock
@@ -173,13 +176,15 @@ api DELETE api/io/disk/files
 | `POST /api/web/upload` | 업로드 크기 제한(413). 저장하지 않고 크기와 체크섬만 돌려줌 |
 | `/api/web/echo` | 프록시가 헤더를 어떻게 바꿨는지. 받은 요청을 그대로 돌려줌 |
 
+토큰을 쓰는 환경(WAS)에서는 이 주소를 부를 때도 `X-Chaos-Token` 헤더가 있어야 하고, 없으면 401이 나옵니다. 헤더를 넣을 수 없는 프로그램으로 확인하려면 [호출 받기](#7-호출-받기)의 응답 규칙으로 늦은 응답(`delayMs`)이나 오류 응답(`status`)을 만들어 쓰세요. `/hook` 주소는 토큰이 필요 없습니다.
+
 ```bash
 api GET "api/web/delay?seconds=1"
 api GET "api/web/status/503?message=test"
 api GET "api/web/payload?sizeMb=1" | wc -c
 api GET "api/web/echo?a=1"
 head -c 1000 /dev/zero | curl -sS -X POST -H "X-Chaos-Client: curl" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" \
-  -H "Content-Type: application/octet-stream" --data-binary @- http://localhost:8080/api/web/upload; echo
+  -H "Content-Type: application/octet-stream" --data-binary @- "$BASE/api/web/upload"; echo
 ```
 
 ## 5. 연결 점검
@@ -200,10 +205,10 @@ head -c 1000 /dev/zero | curl -sS -X POST -H "X-Chaos-Client: curl" -H "X-Chaos-
 | TLS 인증서 | 호스트, 포트 | 인증서 만료일과 신뢰 여부 |
 | DNS | 호스트 | 이름이 어떤 IP로 풀리는지 |
 
-앱이 뜬 PC나 서버에서 접속하므로, 확인하려는 서버에 올려야 의미가 있습니다.
+앱이 뜬 PC나 서버에서 접속하므로, 확인하려는 서버에 올려야 의미가 있습니다. **WAS에서는 [설정](#10-설정)의 `allowed-hosts`에 적은 곳만** 추가할 수 있습니다. 아래 예의 `localhost:5432`도 적어야 합니다.
 
 ```bash
-api POST api/conn/targets '{"id":"my-app","type":"HTTP","url":"http://localhost:8080/"}'
+api POST api/conn/targets '{"id":"my-app","type":"HTTP","url":"'$BASE'/"}'
 api POST api/conn/targets '{"id":"my-db","type":"JDBC","vendor":"postgres","host":"localhost","port":5432,"database":"orders","username":"app","password":"change-me"}'
 api POST "api/conn/targets/my-app/test?count=3"
 api POST api/conn/targets/my-db/test
@@ -237,10 +242,11 @@ MongoDB는 없는 DB 이름으로도 접속되므로, "컬렉션이 없습니다
 이 서버에서 다른 서버로 호출이 되는지, 타임아웃과 재시도가 어떻게 동작하는지 봅니다. "호출" 화면에서 URL을 적고 "보내기"를 누르면 시도마다 걸린 시간과 오류가 나옵니다.
 
 ```bash
-api POST api/call/send '{"method":"GET","url":"http://localhost:8080/api/web/delay?seconds=3","readTimeoutMs":1000,"retry":1}'
+api PUT api/hook/slow/rule '{"sequence":[{"status":200,"delayMs":3000}]}'
+api POST api/call/send '{"method":"GET","url":"'$BASE'/hook/slow","readTimeoutMs":1000,"retry":1}'
 ```
 
-1초 안에 응답이 없어 두 번 시도하고 `READ_TIMEOUT`으로 끝납니다. 재시도는 연결 오류와 502, 503, 504에만 합니다.
+3초 뒤에 응답하는 주소([호출 받기](#7-호출-받기))를 만들어 놓고 부르는 예입니다. 1초 안에 응답이 없어 두 번 시도하고 `READ_TIMEOUT`으로 끝납니다. 재시도는 연결 오류와 502, 503, 504에만 합니다.
 
 | 항목 | 뜻 |
 |---|---|
@@ -251,16 +257,16 @@ api POST api/call/send '{"method":"GET","url":"http://localhost:8080/api/web/del
 **반복 호출**은 같은 호출을 여러 번 보내 성공률과 응답 시간(평균, p95)을 집계합니다. 상대 서버에 실제로 부하가 가므로 **허락받은 서버에만** 쓰세요.
 
 ```bash
-api POST api/call/burst '{"request":{"url":"http://localhost:8080/"},"count":50,"concurrency":5}'
+api POST api/call/burst '{"request":{"url":"'$BASE'/"},"count":50,"concurrency":5}'
 sleep 2
 api GET api/jobs
 api GET api/call/history
 ```
 
-**연쇄 호출**은 이 앱을 여러 서버에 띄웠을 때 A → B → C로 이어지는 호출을 만들어, APM이 하나의 흐름으로 묶는지 봅니다. API로만 됩니다. 서버마다 토큰이 같으면 `"forwardToken": true`를 넣습니다.
+**연쇄 호출**은 이 앱을 여러 서버에 띄웠을 때 A → B → C로 이어지는 호출을 만들어, APM이 하나의 흐름으로 묶는지 봅니다. API로만 됩니다. `forwardToken`은 내 토큰을 다음 서버에도 보내는 설정이라, 토큰을 쓰면 서버마다 같은 토큰으로 맞춰야 합니다. 맞지 않으면 결과의 `status`가 401입니다.
 
 ```bash
-api POST api/call/relay '{"hops":["http://localhost:8080"]}'
+api POST api/call/relay '{"hops":["'$BASE'"],"forwardToken":true}'
 ```
 
 ## 7. 호출 받기
@@ -275,7 +281,7 @@ api POST api/call/relay '{"hops":["http://localhost:8080"]}'
 
 ```bash
 api PUT api/hook/pay/rule '{"sequence":[{"status":503,"times":2},{"status":200,"body":"{\"ok\":true}"}]}'
-for i in 1 2 3; do curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{"order":1}' http://localhost:8080/hook/pay/orders; done
+for i in 1 2 3; do curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{"order":1}' "$BASE/hook/pay/orders"; done
 api GET api/hook/pay/requests
 ```
 
@@ -283,7 +289,7 @@ api GET api/hook/pay/requests
 
 ```bash
 api PUT api/hook/pay/rule '{"sequence":[{"status":202}],"callback":{"targetId":"my-app","afterMs":500,"method":"GET"}}'
-curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8080/hook/pay
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/hook/pay"
 sleep 2
 api GET api/call/history
 api DELETE api/hook/pay
@@ -303,7 +309,7 @@ api DELETE api/hook/pay
 | 응답 도중 끊김 | `TRUNCATE` | 잘린 데이터를 정상으로 처리하지 않는지 |
 | HTTP가 아닌 응답 | `GARBAGE` | 해석 오류를 처리하는지 |
 
-`port`를 정하지 않으면 빈 포트를 고르고, 결과의 `port`로 알려줍니다.
+`port`를 정하지 않으면 빈 포트를 고르고, 결과의 `port`로 알려줍니다. WAS에서 "호출 보내기"로 부르려면 포트를 정하고 `localhost:18999`를 `allowed-hosts`에 적으세요.
 
 ```bash
 api POST "api/call/fault-server?mode=RESET&port=18999&minutes=1"
@@ -317,7 +323,7 @@ api POST api/reset
 "상태" 화면에서 누가 언제 무엇을 했는지 봅니다. 파일로는 `chaos.home`(기본값은 임시 폴더의 `javalab`) 아래 `logs/audit.log`에 남습니다. API로 쓸 때 이름을 남기려면 `X-Operator` 헤더를 넣습니다. 한글 이름은 URL 인코딩해야 합니다.
 
 ```bash
-curl -sS -X POST -H "X-Chaos-Client: curl" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" -H "X-Operator: kim" http://localhost:8080/api/jvm/gc; echo
+curl -sS -X POST -H "X-Chaos-Client: curl" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" -H "X-Operator: kim" "$BASE/api/jvm/gc"; echo
 api GET api/audit
 ```
 
@@ -325,7 +331,7 @@ api GET api/audit
 
 ## 10. 설정
 
-`javalab.yml`을 만들고 `--spring.config.additional-location=file:./javalab.yml`을 붙여 실행합니다. 비밀번호가 들어가므로 저장소에 올리지 마세요. 이 저장소에서는 `.gitignore`에 들어 있습니다.
+WAS에서는 `/opt/javalab/javalab.yml`에 적고 [앱을 다시 올립니다](DEPLOY.md#6-war나-설정-바꾸기). 내 PC에서는 `javalab.yml`을 만들고 `--spring.config.additional-location=file:./javalab.yml`을 붙여 실행합니다. 비밀번호가 들어가므로 저장소에 올리지 마세요. 이 저장소에서는 `.gitignore`에 들어 있습니다.
 
 ```yaml
 chaos:
@@ -356,7 +362,7 @@ chaos:
 
 | 코드 | 뜻과 해결 |
 |---|---|
-| `CHAOS_DISABLED` | 안전 모드입니다. `--spring.profiles.active=chaos`로 실행하세요 |
+| `CHAOS_DISABLED` | 안전 모드입니다. 내 PC에서는 `--spring.profiles.active=chaos`로 실행하고, WAS에서는 컨텍스트 파일의 `spring.profiles.active`를 확인하세요 |
 | `CHAOS_LOCKED` | 잠겨 있습니다. "잠금 해제"를 누르세요 |
 | `PREFLIGHT_BLOCKED` | 이 환경에서는 위험해서 막았습니다. 메시지에 이유와 해결 방법이 나옵니다 |
 | `ALREADY_RUNNING` | 같은 테스트가 실행 중입니다. 먼저 멈추세요 |

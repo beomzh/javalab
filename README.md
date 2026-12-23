@@ -8,36 +8,58 @@
 
 [사용법](docs/USAGE.md) · [분석 가이드](docs/ANALYSIS.md) · [WAS 배포 안내](docs/DEPLOY.md) · [설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
 
-## 빠른 시작
+## 어떻게 쓰나
 
-JDK 17이 필요합니다. Maven과 Gradle은 설치하지 않아도 됩니다.
+| | WAS에 올려 쓰기 (war) | 바로 실행하기 (jar) |
+|---|---|---|
+| 쓰는 경우 | 서버의 Tomcat 환경 그대로 확인하고 싶을 때 | 내 PC에서 기능을 먼저 익힐 때 |
+| 빌드 | `./gradlew build -Ppackaging=war` | `./gradlew build` |
+| 실행 | Tomcat에 배포 | `java -jar` |
+| 토큰 | 반드시 필요 | 이 PC에서만 쓰면 필요 없음 |
 
-```bash
-./gradlew bootRun
-```
+**옵션 없이 빌드하면 jar가 나옵니다.** WAS에 올릴 때는 `-Ppackaging=war`를 꼭 붙이세요.
 
-또는
+빌드하는 PC에는 JDK 17이 필요합니다(Java 8용으로 빌드하려면 JDK 8도 필요). Maven과 Gradle은 설치하지 않아도 됩니다.
 
-```bash
-./mvnw spring-boot:run
-```
+### WAS에 올려 쓰기
 
-http://localhost:8080 에서 실행 환경을 볼 수 있고, 같은 내용을 API로도 받을 수 있습니다.
+1. **서버의 Tomcat과 Java 버전을 확인합니다.** 서버에서 실행하고 `Server version`과 `JVM Version`을 봅니다.
 
-```bash
-curl http://localhost:8080/api/system/info
-```
+   ```sh
+   $CATALINA_HOME/bin/version.sh
+   ```
 
-WAS가 멈춰 화면이 응답하지 않으면 별도 포트로 열리는 제어 화면(http://localhost:9090)에서 모두 중지할 수 있습니다.
+2. **버전에 맞는 war를 만듭니다.** 아래는 Tomcat 10.1용입니다. 다른 버전은 [버전 표](#어떤-버전으로-빌드하나)에서 고릅니다.
 
-위험한 테스트까지 해 보려면 `chaos` 프로필로 실행한 뒤 화면에서 잠금을 풉니다. 메모리 한도를 작게 두어야 PC에 부담이 없습니다.
+   ```bash
+   ./gradlew build -Ppackaging=war
+   ```
+
+3. **서버로 옮겨 배포합니다.** 토큰이 든 설정 파일과 컨텍스트 파일을 함께 만들어야 합니다. war만 `webapps`에 넣으면 화면은 열려도 토큰이 없어 아무것도 실행할 수 없습니다. [WAS 배포 안내](docs/DEPLOY.md)를 순서대로 따라 하세요.
+
+운영 중인 Tomcat에 바로 올리지 말고, 안내에 있는 대로 **테스트용 인스턴스를 따로 띄우는 것**을 권합니다.
+
+### 내 PC에서 바로 실행하기
+
+메모리 한도를 작게 두어야 PC에 부담이 없습니다.
 
 ```bash
 ./gradlew bootJar
+```
+
+```bash
 java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
 ```
 
-장애를 낸 뒤 `jstack`, `jcmd` 등으로 원인을 찾는 연습은 [분석 가이드](docs/ANALYSIS.md)를 따라 하세요.
+http://localhost:8080 을 열고, 위험한 테스트를 하려면 "잠금 해제"를 누릅니다. 화면이 응답하지 않으면 별도 포트로 열리는 제어 화면(http://localhost:9090)에서 멈춥니다.
+
+### 그다음에 볼 문서
+
+| 문서 | 내용 |
+|---|---|
+| [WAS 배포 안내](docs/DEPLOY.md) | Tomcat에 올리기, 접속, 첫 테스트, war 교체, 내리기 |
+| [사용법](docs/USAGE.md) | 기능마다 화면과 API로 쓰는 법, 설정 |
+| [분석 가이드](docs/ANALYSIS.md) | 장애를 낸 뒤 `jstack`, `jcmd` 등으로 원인 찾기 |
 
 ## 할 수 있는 일
 
@@ -83,7 +105,7 @@ curl -X POST -H "X-Chaos-Token: $CHAOS_TOKEN" -H "X-Chaos-Client: curl" "http://
 
 ## 어떤 버전으로 빌드하나
 
-WAS에 맞춰 고릅니다. 버전이 맞지 않는 war는 동작하지 않습니다.
+**서버의 Tomcat 버전**으로 줄을 고릅니다. 버전이 맞지 않는 war는 동작하지 않습니다.
 
 | WAS | Spring Boot | Java | Gradle | Maven |
 |---|---|---|---|---|
@@ -93,6 +115,8 @@ WAS에 맞춰 고릅니다. 버전이 맞지 않는 war는 동작하지 않습�
 
 - 결과물은 Gradle이면 `build/libs`, Maven이면 `target`에 `javalab-boot2-java8.war` 같은 이름으로 생깁니다.
 - `war` 옵션을 빼면 내장 Tomcat이 들어 있는 jar가 됩니다.
+- Java는 **서버의 Java와 같거나 낮은 버전**을 고릅니다. 예를 들어 Tomcat 9를 Java 11로 실행하는 서버라면 8이나 11로 빌드합니다. `-PjavaVersion=11`처럼 바꾸면 됩니다.
+- JEUS, WebLogic 등 Tomcat이 아닌 WAS에서는 확인하지 않았습니다.
 - Gradle은 선택한 버전의 JDK를 설치된 것 중에서 찾고, Maven은 `JAVA_HOME`을 씁니다.
 - Tomcat에 올리고 내리는 순서는 [WAS 배포 안내](docs/DEPLOY.md)에 있습니다.
 
