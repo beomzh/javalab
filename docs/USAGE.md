@@ -24,6 +24,8 @@
 ./gradlew bootJar
 ```
 
+Maven이면 `./mvnw clean package`로 빌드하고, 아래의 `build/libs`를 `target`으로 바꿉니다.
+
 ```bash
 java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
 ```

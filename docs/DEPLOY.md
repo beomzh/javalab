@@ -43,17 +43,17 @@ export CATALINA_HOME=/usr/local/tomcat
 $CATALINA_HOME/bin/version.sh | grep -E 'Server version|JVM Version'
 ```
 
-**빌드.** 내 PC의 소스 폴더에서 서버 버전에 맞는 명령을 **하나만** 실행합니다. `-Ppackaging=war`를 빼면 jar가 나옵니다.
+**빌드.** 내 PC의 소스 폴더에서 서버 버전에 맞는 명령을 **하나만** 실행합니다. Gradle과 Maven 중 편한 쪽을 쓰면 됩니다. `-Ppackaging=war`(Maven은 `-Pwar`)를 빼면 jar가 나옵니다.
 
-| Server version | JVM Version | 명령 | 결과 (`build/libs`) |
-|---|---|---|---|
-| Tomcat/9.0.x | 1.8 이상 | `./gradlew build -PjavaVersion=8 -Ppackaging=war` | `javalab-boot2-java8.war` |
-| Tomcat/10.1.x | 17 이상 | `./gradlew build -Ppackaging=war` | `javalab-boot3-java17.war` |
-| Tomcat/11.0.x | 17 이상 | `./gradlew build -Pboot=4 -Ppackaging=war` | `javalab-boot4-java17.war` |
+| Server version | JVM Version | Gradle | Maven | 결과 파일 |
+|---|---|---|---|---|
+| Tomcat/9.0.x | 1.8 이상 | `./gradlew build -PjavaVersion=8 -Ppackaging=war` | `./mvnw clean package -Pjava8,war` | `javalab-boot2-java8.war` |
+| Tomcat/10.1.x | 17 이상 | `./gradlew build -Ppackaging=war` | `./mvnw clean package -Pwar` | `javalab-boot3-java17.war` |
+| Tomcat/11.0.x | 17 이상 | `./gradlew build -Pboot=4 -Ppackaging=war` | `./mvnw clean package -Pboot4,war` | `javalab-boot4-java17.war` |
 
-빌드하는 PC에는 JDK 17이 필요하고, Tomcat 9용 명령은 JDK 8도 설치돼 있어야 합니다. Tomcat 8.5와 10.0은 지원하지 않습니다. 버전이 맞지 않으면 배포는 되어도 앱이 열리지 않습니다. Maven 명령은 [버전 표](../README.md#어떤-버전으로-빌드하나)에 있습니다.
+결과는 Gradle이면 `build/libs`, Maven이면 `target`에 생깁니다. 빌드하는 PC에는 JDK 17이 필요하고, Tomcat 9용을 Gradle로 만들 때는 JDK 8도 설치돼 있어야 합니다. Tomcat 8.5와 10.0은 지원하지 않습니다. 버전이 맞지 않으면 배포는 되어도 앱이 열리지 않습니다. 다른 Java 버전은 [버전 표](../README.md#어떤-버전으로-빌드하나)를 보세요.
 
-**서버로 옮기기.** 이 문서의 나머지는 Tomcat 10.1을 예로 듭니다. 다른 버전이면 파일 이름을 바꾸세요.
+**서버로 옮기기.** 이 문서의 나머지는 Tomcat 10.1을 예로 듭니다. 다른 버전이면 파일 이름을, Maven으로 빌드했다면 `build/libs`를 `target`으로 바꾸세요.
 
 ```sh
 scp build/libs/javalab-boot3-java17.war <계정>@<서버>:
@@ -278,6 +278,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/javalab/
 | 401이 나옴 | 토큰이 없거나 틀렸습니다. 16자보다 짧아도 거부합니다. |
 | 화면에 제어 포트 경고가 나옴 | 9090을 다른 프로그램이 쓰고 있습니다. 설정 파일의 `chaos:` 아래에 `control: { port: 19090 }`을 넣으세요. |
 | `TARGET_NOT_ALLOWED` | 허용하지 않은 주소입니다. 설정 파일의 `allowed-hosts`에 추가하고 앱을 다시 올리세요. |
-| 빌드 결과가 jar로 나옴 | `-Ppackaging=war`를 빠뜨렸습니다. |
+| 빌드 결과가 jar로 나옴 | Gradle은 `-Ppackaging=war`, Maven은 `-Pwar`를 빠뜨렸습니다. |
 | "다른 앱과 JVM을 공유하는 환경" 이라며 막힘 | B 방식이라 막은 것입니다. A 방식으로 띄우세요. |
 | "안전 모드입니다" | 컨텍스트 파일의 `chaos` 프로필이 적용되지 않았습니다. 같은 이름의 시스템 속성이 있으면 그쪽이 우선합니다. |

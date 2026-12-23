@@ -13,13 +13,15 @@
 | | WAS에 올려 쓰기 (war) | 바로 실행하기 (jar) |
 |---|---|---|
 | 쓰는 경우 | 서버의 Tomcat 환경 그대로 확인하고 싶을 때 | 내 PC에서 기능을 먼저 익힐 때 |
-| 빌드 | `./gradlew build -Ppackaging=war` | `./gradlew build` |
+| Gradle 빌드 | `./gradlew build -Ppackaging=war` | `./gradlew build` |
+| Maven 빌드 | `./mvnw clean package -Pwar` | `./mvnw clean package` |
+| 결과 위치 | Gradle `build/libs`, Maven `target` | 같음 |
 | 실행 | Tomcat에 배포 | `java -jar` |
 | 토큰 | 반드시 필요 | 이 PC에서만 쓰면 필요 없음 |
 
-**옵션 없이 빌드하면 jar가 나옵니다.** WAS에 올릴 때는 `-Ppackaging=war`를 꼭 붙이세요.
+**옵션 없이 빌드하면 jar가 나옵니다.** WAS에 올릴 때는 Gradle은 `-Ppackaging=war`, Maven은 `-Pwar`를 꼭 붙이세요. **둘 중 편한 도구 하나만 쓰면 되고**, 같은 앱이 만들어집니다.
 
-빌드하는 PC에는 JDK 17이 필요합니다(Java 8용으로 빌드하려면 JDK 8도 필요). Maven과 Gradle은 설치하지 않아도 됩니다.
+빌드하는 PC에는 JDK 17이 필요합니다. Gradle로 Java 8용을 만들 때만 JDK 8도 있어야 합니다. Gradle과 Maven은 따로 설치하지 않아도 됩니다. Maven은 `JAVA_HOME`의 JDK를 쓰므로 `./mvnw -version`에 17이 나오는지 먼저 확인하세요.
 
 ### WAS에 올려 쓰기
 
@@ -31,8 +33,16 @@
 
 2. **버전에 맞는 war를 만듭니다.** 아래는 Tomcat 10.1용입니다. 다른 버전은 [버전 표](#어떤-버전으로-빌드하나)에서 고릅니다.
 
+   Gradle:
+
    ```bash
    ./gradlew build -Ppackaging=war
+   ```
+
+   Maven:
+
+   ```bash
+   ./mvnw clean package -Pwar
    ```
 
 3. **서버로 옮겨 배포합니다.** 토큰이 든 설정 파일과 컨텍스트 파일을 함께 만들어야 합니다. war만 `webapps`에 넣으면 화면은 열려도 토큰이 없어 아무것도 실행할 수 없습니다. [WAS 배포 안내](docs/DEPLOY.md)를 순서대로 따라 하세요.
@@ -43,12 +53,24 @@
 
 메모리 한도를 작게 두어야 PC에 부담이 없습니다.
 
+Gradle:
+
 ```bash
 ./gradlew bootJar
 ```
 
 ```bash
 java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
+```
+
+Maven:
+
+```bash
+./mvnw clean package
+```
+
+```bash
+java -Xmx256m -XX:MaxMetaspaceSize=128m -jar target/javalab-boot3-java17.jar --spring.profiles.active=chaos
 ```
 
 http://localhost:8080 을 열고, 위험한 테스트를 하려면 "잠금 해제"를 누릅니다. 화면이 응답하지 않으면 별도 포트로 열리는 제어 화면(http://localhost:9090)에서 멈춥니다.
@@ -109,15 +131,15 @@ curl -X POST -H "X-Chaos-Token: $CHAOS_TOKEN" -H "X-Chaos-Client: curl" "http://
 
 | WAS | Spring Boot | Java | Gradle | Maven |
 |---|---|---|---|---|
-| Tomcat 9 | 2.7 | 8, 11, 17, 21 | `./gradlew build -PjavaVersion=8 -Ppackaging=war` | `./mvnw package -Pjava8,war` |
-| Tomcat 10.1 | 3.5 (기본) | 17, 21 | `./gradlew build -Ppackaging=war` | `./mvnw package -Pwar` |
-| Tomcat 11 | 4.2 | 17, 21 | `./gradlew build -Pboot=4 -Ppackaging=war` | `./mvnw package -Pboot4,war` |
+| Tomcat 9 | 2.7 | 8, 11, 17, 21 | `./gradlew build -PjavaVersion=8 -Ppackaging=war` | `./mvnw clean package -Pjava8,war` |
+| Tomcat 10.1 | 3.5 (기본) | 17, 21 | `./gradlew build -Ppackaging=war` | `./mvnw clean package -Pwar` |
+| Tomcat 11 | 4.2 | 17, 21 | `./gradlew build -Pboot=4 -Ppackaging=war` | `./mvnw clean package -Pboot4,war` |
 
 - 결과물은 Gradle이면 `build/libs`, Maven이면 `target`에 `javalab-boot2-java8.war` 같은 이름으로 생깁니다.
 - `war` 옵션을 빼면 내장 Tomcat이 들어 있는 jar가 됩니다.
-- Java는 **서버의 Java와 같거나 낮은 버전**을 고릅니다. 예를 들어 Tomcat 9를 Java 11로 실행하는 서버라면 8이나 11로 빌드합니다. `-PjavaVersion=11`처럼 바꾸면 됩니다.
+- Java는 **서버의 Java와 같거나 낮은 버전**을 고릅니다. 예를 들어 Tomcat 9를 Java 11로 실행하는 서버라면 8이나 11로 빌드합니다. Gradle은 `-PjavaVersion=11`, Maven은 `-Pjava11`처럼 바꾸면 됩니다.
 - JEUS, WebLogic 등 Tomcat이 아닌 WAS에서는 확인하지 않았습니다.
-- Gradle은 선택한 버전의 JDK를 설치된 것 중에서 찾고, Maven은 `JAVA_HOME`을 씁니다.
+- Gradle은 선택한 버전의 JDK를 설치된 것 중에서 찾습니다. Maven은 `JAVA_HOME`의 JDK 하나로 빌드하며, JDK 17로 Java 8용도 만들 수 있습니다. 21용은 JDK 21이 필요합니다.
 - Tomcat에 올리고 내리는 순서는 [WAS 배포 안내](docs/DEPLOY.md)에 있습니다.
 
 H2, MySQL, MariaDB, PostgreSQL, Oracle, MongoDB 드라이버가 모두 들어 있습니다. DB는 경로, 계정, DB 이름이 맞는지와 간단한 쿼리가 되는지만 확인합니다. 테이블을 만들거나 장애를 일으키지 않습니다.
