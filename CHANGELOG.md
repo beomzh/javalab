@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 > 이전 버전 [0.2.0] 대비: 토큰을 없애고, 첫 화면을 호출 버튼과 서버 상태 중심으로 바꿨습니다. 0.2.0을 WAS에 올렸을 때 "이중화" 화면이 동작하지 않던 문제도 고쳤습니다. **WAS에 올리면 주소를 아는 누구나 장애까지 낼 수 있으니 올릴 곳을 먼저 확인하세요.** 영향도: recommended
 
 ### Breaking
@@ -109,7 +111,8 @@
 - **Java 8에서 빠지던 종료 이력**: 테스트를 중지하면 끝난 기록이 이력 파일에 남지 않던 문제를 고쳤습니다. 이제 모든 Java 버전에서 남습니다. — 관련 파일: `guard/AuditLog.java`
 - **중지 직후 남던 스레드**: 중지가 끝났다고 알릴 때 스레드가 아주 잠깐 남아 있을 수 있었습니다. 이제 스레드가 사라질 때까지 기다린 뒤 알립니다. — 관련 파일: `job/Job.java`
 
-[Unreleased]: https://github.com/beomzh/javalab/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/beomzh/javalab/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/beomzh/javalab/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/beomzh/javalab/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/beomzh/javalab/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/beomzh/javalab/releases/tag/v0.1.0
