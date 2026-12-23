@@ -28,6 +28,7 @@ public enum ErrorType {
     PROTOCOL_ERROR("상대의 응답이 예상한 프로토콜이 아닙니다. 포트가 맞는지 확인하세요."),
     TLS_FAILED("TLS 연결에 실패했습니다. 인증서 만료일, 이름, 신뢰 여부를 확인하세요."),
     AUTH_FAILED("네트워크는 정상입니다. 계정과 비밀번호를 확인하세요."),
+    DB_NOT_FOUND("서버에는 접속됐습니다. DB 이름(Oracle은 서비스 이름)이 맞는지, 이 계정에 그 DB 권한이 있는지 확인하세요."),
     POOL_TIMEOUT("커넥션 풀에서 빌리지 못했습니다. 누수나 풀 크기를 확인하세요."),
     UNEXPECTED_STATUS("응답은 왔지만 기대한 상태 코드가 아닙니다."),
     NOT_FOUND("등록된 이름을 찾지 못했습니다. WAS의 리소스 설정을 확인하세요."),
@@ -122,7 +123,17 @@ public enum ErrorType {
             if (state.startsWith("28") || sql.getErrorCode() == 1017 || sql.getErrorCode() == 1005) {
                 return AUTH_FAILED;
             }
+            if (isDatabaseMissing(state, sql.getErrorCode())) {
+                return DB_NOT_FOUND;
+            }
         }
         return null;
+    }
+
+    private static boolean isDatabaseMissing(String state, int code) {
+        // PostgreSQL 3D000. MySQL은 없으면 1049, 권한이 없는 계정에는 있는지 알려주지 않고 1044로 답한다
+        return "3D000".equals(state) || "42000".equals(state) && (code == 1049 || code == 1044)
+                // Oracle 리스너가 서비스 이름(12514)이나 SID(12505)를 모른다
+                || code == 12514 || code == 12505;
     }
 }

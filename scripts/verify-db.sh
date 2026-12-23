@@ -28,7 +28,7 @@ db() {
   fi
 }
 db postgres -p 127.0.0.1:25432:5432 -e POSTGRES_PASSWORD=$password -e POSTGRES_DB=lab postgres:16-alpine
-db mysql -p 127.0.0.1:23306:3306 -e MYSQL_ROOT_PASSWORD=$password -e MYSQL_DATABASE=lab mysql:8.4
+db mysql -p 127.0.0.1:23306:3306 -e MYSQL_ROOT_PASSWORD=$password -e MYSQL_DATABASE=lab -e MYSQL_USER=app -e MYSQL_PASSWORD=$password mysql:8.4
 db mariadb -p 127.0.0.1:23307:3306 -e MARIADB_ROOT_PASSWORD=$password -e MARIADB_DATABASE=lab mariadb:11
 db mongo -p 127.0.0.1:27018:27017 -e MONGO_INITDB_ROOT_USERNAME=root -e MONGO_INITDB_ROOT_PASSWORD=$password mongo:7
 db redis -p 127.0.0.1:26379:6379 redis:7-alpine redis-server --requirepass $password
@@ -43,7 +43,7 @@ chaos:
     - { id: mysql, type: JDBC, vendor: mysql, host: localhost, port: 23306, database: lab, username: root, password: $password }
     - { id: mariadb, type: JDBC, vendor: mariadb, host: localhost, port: 23307, database: lab, username: root, password: $password }
     - { id: oracle, type: JDBC, vendor: oracle, host: localhost, port: 21521, database: FREEPDB1, username: system, password: $password }
-    - { id: mongo, type: MONGO, host: localhost, port: 27018, database: lab, username: root, password: $password }
+    - { id: mongo, type: MONGO, host: localhost, port: 27018, database: admin, username: root, password: $password }
     - { id: redis, type: REDIS, host: localhost, port: 26379, password: $password }
     - { id: postgres-auth, type: JDBC, vendor: postgres, host: localhost, port: 25432, database: lab, username: postgres, password: wrong }
     - { id: mysql-auth, type: JDBC, vendor: mysql, host: localhost, port: 23306, database: lab, username: root, password: wrong }
@@ -53,6 +53,12 @@ chaos:
     - { id: mongo-noauth, type: MONGO, host: localhost, port: 27018, database: lab }
     - { id: redis-auth, type: REDIS, host: localhost, port: 26379, password: wrong }
     - { id: redis-noauth, type: REDIS, host: localhost, port: 26379 }
+    - { id: postgres-db, type: JDBC, vendor: postgres, host: localhost, port: 25432, database: nope, username: postgres, password: $password }
+    - { id: mysql-db, type: JDBC, vendor: mysql, host: localhost, port: 23306, database: nope, username: root, password: $password }
+    - { id: mysql-db-app, type: JDBC, vendor: mysql, host: localhost, port: 23306, database: nope, username: app, password: $password }
+    - { id: mariadb-db, type: JDBC, vendor: mariadb, host: localhost, port: 23307, database: nope, username: root, password: $password }
+    - { id: oracle-db, type: JDBC, vendor: oracle, host: localhost, port: 21521, database: NOPE, username: system, password: $password }
+    - { id: mongo-db, type: MONGO, host: localhost, port: 27018, database: nope, username: root, password: $password }
     - { id: refused, type: TCP, host: localhost, port: 1 }
     - { id: not-tls, type: TLS, host: localhost, port: 23306 }
 YML
@@ -96,6 +102,15 @@ expected = {"refused": "CONNECT_REFUSED", "not-tls": "TLS_FAILED"}
 for name in "postgres-auth mysql-auth mariadb-auth oracle-auth mongo-auth mongo-noauth redis-auth redis-noauth refused not-tls".split():
     result = test(name)
     report(name, result["errorType"] == expected.get(name, "AUTH_FAILED"), result)
+for name in "postgres-db mysql-db mysql-db-app mariadb-db oracle-db".split():
+    result = test(name)
+    report(name, result["errorType"] == "DB_NOT_FOUND", result)
+# MongoDB는 없는 DB 이름도 받아 주므로 컬렉션이 없다는 안내로 확인한다
+notice = "컬렉션이 없습니다"
+result = test("mongo-db")
+report("mongo-db", result["ok"] and notice in result["stages"][-1]["detail"], result)
+result = test("mongo")
+report("mongo", result["ok"] and notice not in result["stages"][-1]["detail"], result)
 sys.exit(bool(failed))
 PY
 then

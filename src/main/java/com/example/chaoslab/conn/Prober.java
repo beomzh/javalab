@@ -255,11 +255,13 @@ class Prober {
             result.stage("QUERY", () -> {
                 MongoDatabase database = client.getDatabase(target.getDatabase());
                 // ping은 인증 없이도 되므로 권한이 필요한 명령까지 실행해야 확인된다
-                database.listCollectionNames().first();
+                boolean empty = database.listCollectionNames().first() == null;
                 MongoDatabase admin = client.getDatabase("admin");
                 String version = admin.runCommand(new Document("buildInfo", 1)).getString("version");
                 String replicaSet = admin.runCommand(new Document("isMaster", 1)).getString("setName");
-                return "MongoDB " + version + ", " + (replicaSet == null ? "단독 서버" : "레플리카셋 " + replicaSet);
+                return "MongoDB " + version + ", " + (replicaSet == null ? "단독 서버" : "레플리카셋 " + replicaSet)
+                        // 없는 DB 이름이어도 오류가 나지 않는다
+                        + (empty ? ". 컬렉션이 없습니다. 비어 있거나 DB 이름이 틀렸을 수 있습니다" : "");
             });
         }
     }

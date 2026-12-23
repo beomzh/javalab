@@ -6,7 +6,7 @@
     NOT_ALLOWED: '허용되지 않은 주소', DNS_FAILED: '이름을 찾지 못함', CONNECT_REFUSED: '연결 거부',
     CONNECT_TIMEOUT: '연결 시간 초과', UNREACHABLE: '경로 없음', READ_TIMEOUT: '응답 시간 초과',
     TOTAL_TIMEOUT: '전체 시간 초과', RESET: '연결 끊김', INCOMPLETE_RESPONSE: '응답 도중 끊김',
-    PROTOCOL_ERROR: '프로토콜 오류', TLS_FAILED: 'TLS 실패', AUTH_FAILED: '인증 실패',
+    PROTOCOL_ERROR: '프로토콜 오류', TLS_FAILED: 'TLS 실패', AUTH_FAILED: '인증 실패', DB_NOT_FOUND: 'DB 이름이 틀림 (또는 권한 없음)',
     POOL_TIMEOUT: '커넥션 풀 고갈', UNEXPECTED_STATUS: '예상과 다른 상태 코드', NOT_FOUND: '등록되지 않음', OTHER: '기타 오류'
   };
   var STAGES = { DNS: '이름 찾기', TCP: 'TCP 접속', TLS: 'TLS', HTTP: 'HTTP 응답', LOGIN: '로그인', QUERY: '쿼리',
