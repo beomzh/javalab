@@ -14,13 +14,11 @@
   function show(id, message) { $(id).textContent = message || ''; $(id).hidden = !message; }
 
   $('operator').value = sessionStorage.getItem('operator') || '';
-  $('token').value = sessionStorage.getItem('token') || '';
 
   // war는 경로가 달라지므로 상대 경로로 부른다
   function call(method, path, body, timeoutMs) {
     var headers = { 'X-Chaos-Client': 'dashboard' };
-    var token = sessionStorage.getItem('token'), operator = sessionStorage.getItem('operator');
-    if (token) headers['X-Chaos-Token'] = token;
+    var operator = sessionStorage.getItem('operator');
     if (operator) headers['X-Operator'] = encodeURIComponent(operator);
     if (body) headers['Content-Type'] = 'application/json';
     var abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, timeoutMs || 5000);
@@ -129,6 +127,7 @@
         if (failures) show('error', '');
         failures = 0;
         renderInfo(r[0]); renderJobs(r[1]); renderAudit(r[2]);
+        window.Lab.renderServer(r[0]);
         if (window.Lab.onRefresh) return window.Lab.onRefresh(r[1], r[0]);
       }).catch(function (e) {
         failures++;
@@ -137,12 +136,7 @@
       });
   }
 
-  $('identity').onsubmit = function (event) {
-    event.preventDefault();
-    sessionStorage.setItem('operator', $('operator').value.trim());
-    sessionStorage.setItem('token', $('token').value);
-    refresh();
-  };
+  $('operator').oninput = function () { sessionStorage.setItem('operator', $('operator').value.trim()); };
   $('stop-all').onclick = function () {
     act(call('POST', 'api/reset')).then(function (result) {
       if (result && result.restartRequired) show('error', '멈추지 못한 테스트가 있습니다. 앱을 재시작해야 합니다: ' + result.remaining.join(', '));
@@ -152,14 +146,14 @@
   $('lock').onclick = function () { act(call('POST', 'api/chaos/lock')); };
 
   function route() {
-    var view = /^#(fault|conn|call|ha)$/.test(location.hash) ? location.hash.slice(1) : 'status';
-    ['status', 'fault', 'conn', 'call', 'ha'].forEach(function (name) { $('view-' + name).hidden = name !== view; });
+    var view = /^#(status|fault|conn|call|ha)$/.test(location.hash) ? location.hash.slice(1) : 'home';
+    ['home', 'status', 'fault', 'conn', 'call', 'ha'].forEach(function (name) { $('view-' + name).hidden = name !== view; });
     document.querySelectorAll('nav a').forEach(function (a) {
       if (a.hash === '#' + view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     window.Lab.view = view;
   }
-  window.Lab = { $: $, call: call, act: act, text: text, time: time, cells: cells, empty: empty, show: show, refresh: refresh };
+  window.Lab = { $: $, call: call, act: act, text: text, time: time, mb: mb, cells: cells, empty: empty, show: show, refresh: refresh };
   window.addEventListener('hashchange', function () { route(); window.scrollTo(0, 0); refresh(); });
   route();
 

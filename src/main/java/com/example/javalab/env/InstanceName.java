@@ -29,7 +29,7 @@ public class InstanceName {
         return value;
     }
 
-    /** 토큰 없는 요청에도 보여도 되는 이름. 직접 정하지 않은 호스트 이름은 내부 정보라 null. */
+    /** 모든 응답의 헤더에 넣을 이름. 직접 정하지 않은 호스트 이름은 내부 정보라 null. */
     public String publicValue() {
         return configured ? value : null;
     }

@@ -16,7 +16,6 @@ public class ChaosProperties {
 
     private String instanceName;
     private String home;
-    private String token;
     private int unlockMinutes = 30;
     private final Control control = new Control();
     private final Outbound outbound = new Outbound();
@@ -98,14 +97,6 @@ public class ChaosProperties {
 
     public void setHome(String home) {
         this.home = home;
-    }
-
-    public String getToken() {
-        return token;
-    }
-
-    public void setToken(String token) {
-        this.token = token;
     }
 
     public int getUnlockMinutes() {

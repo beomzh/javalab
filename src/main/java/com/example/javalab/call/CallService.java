@@ -168,7 +168,7 @@ public class CallService {
     }
 
     /** 다음 인스턴스로 이어서 호출한다. 분산 추적이 끊기지 않는지 확인하는 용도다. */
-    public Map<String, Object> relay(List<String> hops, String hopHeader, String token, boolean forwardToken) {
+    public Map<String, Object> relay(List<String> hops, String hopHeader) {
         int hop = hopHeader != null && hopHeader.matches("\\d{1,2}") ? Integer.parseInt(hopHeader) : 0;
         if (hop > MAX_HOPS || hop + hops.size() > MAX_HOPS) {
             throw ChaosException.limit("연쇄 호출은 " + MAX_HOPS + "번까지입니다");
@@ -182,7 +182,6 @@ public class CallService {
         }
         Map<String, Object> rest = new LinkedHashMap<>();
         rest.put("hops", hops.subList(1, hops.size()));
-        rest.put("forwardToken", forwardToken);
         CallRequest request = new CallRequest();
         request.method = "POST";
         request.url = hops.get(0).replaceAll("/+$", "") + "/api/call/relay";
@@ -190,10 +189,6 @@ public class CallService {
         request.readTimeoutMs = (int) Math.min(60_000, TimeUnit.SECONDS.toMillis(10L * hops.size()));
         request.headers.put(AccessPolicy.CLIENT_HEADER, "relay");
         request.headers.put(HOP_HEADER, String.valueOf(hop + 1));
-        // 다른 서버에 토큰을 넘기는 일이므로 요청한 사람이 정한 경우에만 보낸다
-        if (forwardToken && token != null) {
-            request.headers.put(AccessPolicy.TOKEN_HEADER, token);
-        }
         CallResult next = send(request);
         Map<String, Object> outcome = new LinkedHashMap<>();
         outcome.put("url", hops.get(0));

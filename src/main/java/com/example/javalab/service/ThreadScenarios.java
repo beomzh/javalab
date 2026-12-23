@@ -1,8 +1,6 @@
 package com.example.javalab.service;
 
-import com.example.javalab.guard.AccessPolicy;
 import com.example.javalab.guard.ChaosException;
-import com.example.javalab.guard.ChaosProperties;
 import com.example.javalab.guard.Limits;
 import com.example.javalab.guard.Scenario;
 import com.example.javalab.guard.SelfAddress;
@@ -50,13 +48,11 @@ public class ThreadScenarios {
 
     private final ScenarioRunner runner;
     private final Limits limits;
-    private final String token;
     private volatile Hold hold;
 
-    public ThreadScenarios(ScenarioRunner runner, Limits limits, ChaosProperties properties) {
+    public ThreadScenarios(ScenarioRunner runner, Limits limits) {
         this.runner = runner;
         this.limits = limits;
-        this.token = properties.getToken();
     }
 
     /** 자기 자신에게 요청을 보내 WAS 스레드를 실제로 차지한다. */
@@ -73,8 +69,7 @@ public class ThreadScenarios {
         Hold current = new Hold(seconds + 10L);
         hold = current;
         String request = "GET " + self.getContextPath() + "/api/thread/hold?key=" + current.key + " HTTP/1.1\r\n"
-                + "Host: localhost\r\nConnection: close\r\n"
-                + (token == null || token.isEmpty() ? "" : AccessPolicy.TOKEN_HEADER + ": " + token + "\r\n") + "\r\n";
+                + "Host: localhost\r\nConnection: close\r\n\r\n";
         List<Socket> sockets = new ArrayList<>();
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         try {

@@ -17,7 +17,7 @@
 | 파일 | 하는 일 |
 |---|---|
 | `/opt/javalab/javalab.war` | 앱 |
-| `/opt/javalab/javalab.yml` | 토큰, 점검할 DB 등 설정. 비밀번호가 있으므로 다른 계정이 읽지 못하게 함 |
+| `/opt/javalab/javalab.yml` | 이름, 점검할 DB 등 설정. 비밀번호가 있으므로 다른 계정이 읽지 못하게 함 |
 | `/opt/javalab/javalab.xml` | 앱과 설정의 위치를 Tomcat에 알려주는 컨텍스트 파일. Tomcat에 복사하면 올라가고 빼면 내려감 |
 | `/opt/javalab/data` | 실행 이력과 테스트 파일. 앱이 만듦 |
 | `/opt/javalab-tomcat` | 테스트용 인스턴스의 설정과 로그 (A 방식만) |
@@ -68,13 +68,11 @@ cp javalab-boot3-java17.war /opt/javalab/javalab.war
 
 ## 2. 설정 파일
 
-토큰을 만들어 설정 파일에 넣습니다. 외장 Tomcat에서는 토큰이 없으면 모든 요청을 거부합니다. `umask 077`은 다른 계정이 토큰을 읽지 못하게 합니다.
+DB 비밀번호를 적을 수 있는 파일이므로 `umask 077`로 다른 계정이 읽지 못하게 만듭니다.
 
 ```bash
-TOKEN=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-(umask 077 && cat > /opt/javalab/javalab.yml <<EOF
+(umask 077 && cat > /opt/javalab/javalab.yml <<'EOF'
 chaos:
-  token: $TOKEN
   home: /opt/javalab/data
   # 화면과 응답 헤더에 나오는 이름. 이중화했다면 서버마다 다르게
   instance-name: WAS1
@@ -88,7 +86,7 @@ EOF
 
 ```yaml
 chaos:
-  # 위에서 만든 token, home, instance-name, exclusive-jvm은 그대로 두고 아래를 이어서 적는다
+  # 위에서 만든 home, instance-name, exclusive-jvm은 그대로 두고 아래를 이어서 적는다
   targets:
     - { id: order-db, type: JDBC, vendor: oracle, host: 10.0.0.21, port: 1521, database: ORCLPDB1, username: app, password: "비밀번호" }
     - { id: pay-api, type: HTTP, url: "https://pay.example.com/health" }
@@ -152,7 +150,7 @@ sleep 15
 잘 떴는지 봅니다. `"sharedJvm":false`와 `"mode":"LOCKED"`가 나오면 됩니다.
 
 ```bash
-curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:18080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
+curl -sS http://localhost:18080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
 ```
 
 ## 3-B. 쓰고 있는 Tomcat에 올리기
@@ -170,7 +168,7 @@ export CATALINA_HOME=/usr/local/tomcat
 mkdir -p $CATALINA_HOME/conf/Catalina/localhost
 cp /opt/javalab/javalab.xml $CATALINA_HOME/conf/Catalina/localhost/
 sleep 25
-curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:8080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
+curl -sS http://localhost:8080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
 ```
 
 `"sharedJvm":true`가 나와야 합니다.
@@ -187,7 +185,17 @@ curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:8080/javalab/api/system/inf
     - { id: was-ds, type: JDBC, jndi-name: "java:comp/env/jdbc/orders" }
 ```
 
-**밖에서 보이는지 확인.** Tomcat의 주소가 밖에 열려 있으면 이 앱도 밖에서 보입니다. 화면은 누구나 열 수 있지만, 토큰이 없으면 아무것도 실행하거나 조회할 수 없습니다. `/hook`으로 시작하는 주소만 토큰 없이 요청을 받으며, 응답 규칙을 저장한 채널만 해당합니다.
+**밖에서 보이는지 꼭 확인하세요.** 이 앱에는 로그인이 없습니다. Tomcat의 주소가 밖에 열려 있으면 **주소를 아는 누구나** 서버 정보를 보고 장애를 낼 수 있습니다. 인터넷에서 접속되는 Tomcat에는 올리지 마세요.
+
+### 접속할 수 있는 IP 제한하기
+
+여러 사람이 쓰는 망이라면 접속할 수 있는 IP를 정해 두는 것이 좋습니다. `/opt/javalab/javalab.xml`의 `<Context>` 안에 한 줄을 넣고 Tomcat에 다시 복사합니다. 이 앱에만 적용되고, 다른 IP에서는 403이 나옵니다.
+
+```xml
+<Valve className="org.apache.catalina.valves.RemoteCIDRValve" allow="127.0.0.0/8, ::1, 10.0.0.0/24"/>
+```
+
+로드 밸런서 뒤에 있으면 모든 요청이 로드 밸런서의 IP로 보입니다. 이때는 로드 밸런서나 방화벽에서 제한하세요.
 
 ## 4. 내 PC에서 접속하기
 
@@ -197,19 +205,13 @@ A 방식은 서버 안에서만 접속되므로 SSH로 연결합니다. 뒤의 9
 ssh -L 18080:localhost:18080 -L 9090:localhost:9090 <계정>@<서버>
 ```
 
-연결한 채로 http://localhost:18080/javalab/ 을 열어 위의 토큰을 넣고, 위험한 테스트를 하려면 "잠금 해제"를 누릅니다. WAS가 멈춰 화면이 응답하지 않으면 http://localhost:9090 에서 멈춥니다.
-
-토큰을 잊었다면 서버에서 확인합니다.
-
-```bash
-grep token /opt/javalab/javalab.yml
-```
+연결한 채로 http://localhost:18080/javalab/ 을 열고, 위험한 테스트를 하려면 "잠금 해제"를 누릅니다. WAS가 멈춰 화면이 응답하지 않으면 http://localhost:9090 에서 멈춥니다.
 
 ## 5. 첫 테스트
 
 작은 테스트로 시작과 중지가 되는지 먼저 확인합니다. 화면에서는 이렇게 합니다.
 
-1. 이름과 토큰을 적고 "적용"을 누릅니다.
+1. "홈"에서 "호출하기"를 눌러 응답과 서버 정보가 나오는지 봅니다.
 2. "잠금 해제"를 누릅니다. 30분 뒤 자동으로 다시 잠깁니다.
 3. "장애" 화면의 "CPU 부하"에서 스레드 1개, 10초로 "시작"을 누릅니다.
 4. "상태" 화면에서 실행 중인지 보고, 서버의 `top`이나 모니터링 도구에서 CPU가 오르는지 확인합니다.
@@ -218,9 +220,9 @@ grep token /opt/javalab/javalab.yml
 서버에서 명령으로 하려면 다음과 같습니다. B 방식이면 `18080`을 `8080`으로 바꾸세요.
 
 ```bash
-export BASE=http://localhost:18080/javalab CHAOS_TOKEN=$TOKEN
+export BASE=http://localhost:18080/javalab
 api() { # 메서드, 경로, JSON 본문(선택)
-  curl -sS -X "$1" -H "X-Chaos-Client: curl" -H "X-Chaos-Token: $CHAOS_TOKEN" \
+  curl -sS -X "$1" -H "X-Chaos-Client: curl" \
     ${3:+-H "Content-Type: application/json" -d "$3"} "$BASE/$2"; echo
 }
 api POST api/chaos/unlock
@@ -251,7 +253,7 @@ api GET api/system/info | grep -oE '"mode":[^,}]*'
 **쓰고 나면 바로 내리세요.** 먼저 실행 중인 테스트를 멈춥니다. `"restartRequired":true`가 나오면 이 앱만 내려서는 정리되지 않으니 Tomcat을 재시작해야 합니다. B 방식이면 포트를 `8080`으로 바꾸세요.
 
 ```bash
-curl -sS -X POST -H "X-Chaos-Client: deploy" -H "X-Chaos-Token: $TOKEN" http://localhost:18080/javalab/api/reset; echo
+curl -sS -X POST -H "X-Chaos-Client: deploy" http://localhost:18080/javalab/api/reset; echo
 ```
 
 A 방식은 인스턴스를 종료합니다. 다음에 `catalina.sh start`로 다시 쓸 수 있습니다. **`CATALINA_BASE`가 테스트용 폴더인지 꼭 확인하세요.** 비어 있으면 쓰고 있는 Tomcat이 종료됩니다.
@@ -269,7 +271,7 @@ sleep 15
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/javalab/
 ```
 
-더 쓰지 않을 거라면 `/opt/javalab`(토큰과 이력이 있음)과 `/opt/javalab-tomcat`(힙 덤프가 있을 수 있음)을 내용을 확인한 뒤 지웁니다.
+더 쓰지 않을 거라면 `/opt/javalab`(DB 비밀번호와 이력이 있음)과 `/opt/javalab-tomcat`(힙 덤프가 있을 수 있음)을 내용을 확인한 뒤 지웁니다.
 
 ## 문제가 생기면
 
@@ -277,7 +279,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/javalab/
 |---|---|
 | 404가 나옴 | 아직 뜨는 중일 수 있으니 30초쯤 기다려 보세요. 주소 끝에 `/javalab/`이 있는지도 확인합니다. |
 | 계속 404가 나옴 | war와 Tomcat 버전이 맞지 않는 경우가 가장 많습니다. Tomcat 9에 Boot 3 war를 올리면 오류 없이 404만 나옵니다. |
-| 401이 나옴 | 토큰이 없거나 틀렸습니다. 16자보다 짧아도 거부합니다. |
+| 403이 나옴 | IP를 제한했다면 허용한 주소인지 확인하세요. API로 부를 때는 `X-Chaos-Client` 헤더가 있어야 합니다. |
 | 화면에 제어 포트 경고가 나옴 | 9090을 다른 프로그램이 쓰고 있습니다. 설정 파일의 `chaos:` 아래에 `control: { port: 19090 }`을 넣으세요. |
 | `TARGET_NOT_ALLOWED` | 허용하지 않은 주소입니다. 설정 파일의 `allowed-hosts`에 추가하고 앱을 다시 올리세요. |
 | 빌드 결과가 jar로 나옴 | Gradle은 `-Ppackaging=war`, Maven은 `-Pwar`를 빠뜨렸습니다. |

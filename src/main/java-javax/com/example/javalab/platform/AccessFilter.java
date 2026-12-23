@@ -7,6 +7,7 @@ import com.example.javalab.guard.ChaosException;
 import com.example.javalab.guard.OutboundGuard;
 import com.example.javalab.guard.SelfAddress;
 import com.example.javalab.guard.WebAccess;
+import com.example.javalab.service.SessionCounter;
 import com.example.javalab.util.JsonCodec;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -17,6 +18,7 @@ import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 import java.io.IOException;
 
 /** 접근 규칙을 적용한다. 판단은 공통 코드인 WebAccess가 한다. */
@@ -28,12 +30,15 @@ class AccessFilter extends OncePerRequestFilter {
     private final OutboundGuard outbound;
     private final JsonCodec json;
     private final InstanceName instance;
+    private final SessionCounter sessions;
 
-    AccessFilter(WebAccess access, OutboundGuard outbound, JsonCodec json, InstanceName instance) {
+    AccessFilter(WebAccess access, OutboundGuard outbound, JsonCodec json, InstanceName instance,
+                 SessionCounter sessions) {
         this.access = access;
         this.outbound = outbound;
         this.json = json;
         this.instance = instance;
+        this.sessions = sessions;
     }
 
     @Override
@@ -52,6 +57,10 @@ class AccessFilter extends OncePerRequestFilter {
             request.setAttribute(SelfAddress.ATTRIBUTE, new SelfAddress(
                     request.getLocalAddr(), request.getLocalPort(), request.getContextPath()));
             outbound.registerSelf(request.getLocalPort());
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                sessions.seen(session.getId());
+            }
         } catch (ChaosException e) {
             response.setStatus(e.getStatus());
             response.setContentType("application/json;charset=UTF-8");

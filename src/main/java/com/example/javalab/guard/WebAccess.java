@@ -18,7 +18,8 @@ public class WebAccess {
 
     private static final Logger log = LoggerFactory.getLogger(WebAccess.class);
     private static final Set<String> PUBLIC_PATHS = new HashSet<>(Arrays.asList(
-            "", "/", "/index.html", "/app.js", "/net.js", "/fault.js", "/style.css", "/favicon.ico"));
+            "", "/", "/index.html", "/app.js", "/net.js", "/fault.js", "/ha.js",
+            "/home.js", "/style.css", "/favicon.ico"));
 
     private static final Pattern HOOK = Pattern.compile("/hook/[A-Za-z0-9_-]{1,40}(/.*)?");
     private static final Pattern AMBIGUOUS =
@@ -27,13 +28,14 @@ public class WebAccess {
     private final AccessPolicy policy;
     private final boolean exposed;
 
-    public WebAccess(ChaosProperties properties, Environment environment, RuntimeEnvironment runtime) {
+    public WebAccess(Environment environment, RuntimeEnvironment runtime) {
         // 외장 WAS의 포트는 앱이 정할 수 없으므로 외부에 열려 있다고 본다
         this.exposed = runtime.isExternalWas()
                 || AccessPolicy.isExposed(environment.getProperty("server.address"));
-        this.policy = new AccessPolicy(properties.getToken(), exposed);
-        if (!policy.isUsable()) {
-            log.error("chaos.token이 없거나 {}자보다 짧아 모든 API를 거부합니다", AccessPolicy.MIN_TOKEN_LENGTH);
+        this.policy = new AccessPolicy(exposed);
+        // 토큰을 쓰던 0.2.0 이전 설정이 그대로 있으면 보호받는다고 오해할 수 있다
+        if (environment.getProperty("chaos.token") != null) {
+            log.warn("chaos.token은 더 이상 쓰지 않습니다. 주소를 아는 사람은 누구나 이 앱을 쓸 수 있습니다");
         }
     }
 
@@ -42,7 +44,7 @@ public class WebAccess {
     }
 
     public void check(String method, String path, UnaryOperator<String> headers) {
-        if ("GET".equals(method) && PUBLIC_PATHS.contains(path)) {
+        if ("GET".equals(method) && isPublic(path)) {
             return;
         }
         if (isHook(path)) {
@@ -51,7 +53,11 @@ public class WebAccess {
         policy.check(method, headers);
     }
 
-    /** 호출 수신 경로는 외부 시스템이 부르므로 인증하지 않는다. */
+    public static boolean isPublic(String path) {
+        return PUBLIC_PATHS.contains(path);
+    }
+
+    /** 호출 수신 경로는 외부 시스템이 부르므로 X-Chaos-Client 헤더를 요구하지 않는다. */
     static boolean isHook(String path) {
         // path는 WAS가 정리하기 전의 원문이다. /hook/../api처럼 다른 경로로 해석될 수 있으면 예외로 두지 않는다.
         return HOOK.matcher(path).matches() && !AMBIGUOUS.matcher(path).find();

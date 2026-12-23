@@ -13,10 +13,9 @@ verify() {
   fail() { echo "FAIL $image $(basename "$war"): $1"; docker logs --tail 40 "$name" 2>&1 | sed 's/^/    /' >&2; exit 1; }
   [ -f "$war" ] || { echo "FAIL $image: $war 없음"; exit 1; }
 
-  local token=verify-token-0123456789
   mkdir "$dir/app" "$dir/context"
   cp "$war" "$dir/app/javalab.war"
-  printf 'chaos:\n  exclusive-jvm: true\n  token: %s\n' "$token" >"$dir/app/javalab.yml"
+  printf 'chaos:\n  exclusive-jvm: true\n' >"$dir/app/javalab.yml"
   # 실제 DB는 없지만 Tomcat 포트에 붙여 드라이버를 모두 올린다. 내릴 때 드라이버가 남지 않는지 보려는 것이다
   { echo '  targets:'
     for vendor in postgres mysql mariadb oracle; do
@@ -30,12 +29,8 @@ verify() {
   <Parameter name="spring.config.additional-location" value="file:/opt/javalab/javalab.yml"/>
 </Context>
 X
-  # 옆 앱: 토큰만 같고 나머지는 기본값. 제어 포트가 겹쳐도 떠야 하므로 일부러 바꾸지 않는다
-  cat >"$dir/context/other.xml" <<X
-<Context docBase="/opt/other/other.war">
-  <Parameter name="chaos.token" value="$token"/>
-</Context>
-X
+  # 옆 앱: 설정은 모두 기본값. 제어 포트가 겹쳐도 떠야 하므로 일부러 바꾸지 않는다
+  echo '<Context docBase="/opt/other/other.war"/>' >"$dir/context/other.xml"
   docker create --name "$name" --memory 1g -p 127.0.0.1::8080 "$image" >/dev/null
   docker cp -q "$dir/app" "$name:/opt/javalab"
   docker cp -q "$dir/app" "$name:/opt/other"
@@ -46,10 +41,12 @@ X
   port=$(docker port "$name" 8080 | sed 's/.*://')
 
   call() { # 메서드, 경로, JSON 본문(선택)
-    curl -s -m 40 -X "$1" -H "X-Chaos-Token: $token" -H 'X-Chaos-Client: verify' \
+    curl -s -m 40 -X "$1" -H 'X-Chaos-Client: verify' \
       ${3:+-H 'Content-Type: application/json' -d "$3"} "http://127.0.0.1:$port/$2" || true
   }
-  code() { curl -s -m 5 --path-as-is -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/$1" || true; }
+  code() { # 경로, 메서드(선택). X-Chaos-Client 헤더 없이 부른다
+    curl -s -m 5 -X "${2:-GET}" --path-as-is -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/$1" || true
+  }
   info() { call GET "$1/api/system/info"; }
   wait_for() { # 경로, 포함할 문자열
     for _ in $(seq 60); do body=$(info "$1"); [[ $body == *"$2"* ]] && return 0; sleep 1; done; return 1
@@ -63,17 +60,18 @@ X
   wait_for other '"deployment":"EXTERNAL_WAS"' || fail "옆 앱이 뜨지 않음"
   [[ $body == *'"profiles":[]'* && $body == *'"sharedJvm":true'* ]] || fail "설정이 옆 앱에 샘: $body"
   [[ $body == *'"available":false'* ]] || fail "제어 포트 충돌을 알리지 않음: $body"
-  [ "$(code javalab/api/system/info)" = 401 ] || fail "토큰 없이 조회됨"
+  [ "$(code javalab/api/reset POST)" = 403 ] || fail "다른 사이트의 페이지에서 부를 수 있음"
+  [[ $(info javalab) =~ \"addresses\":\[\"[0-9.]+\" && $(info javalab) =~ \"memoryUsed\":[0-9]+ && $(info javalab) =~ \"systemCpu\":[0-9] ]] || fail "서버 IP나 사용량이 나오지 않음"
   # grep -q로 바로 받으면 다 받기 전에 끊겨 curl이 실패할 수 있다
   body=$(curl -sf "http://127.0.0.1:$port/javalab/") && [[ $body == *"<title>javalab"* ]] || fail "대시보드가 열리지 않음"
 
-  # 호출 수신 경로만 토큰 없이 열리고, 그 경로를 거쳐 다른 API로 갈 수 없어야 한다
+  # 호출 수신 경로만 헤더 없이 열리고, 그 경로를 거쳐 다른 API로 갈 수 없어야 한다
   [ "$(code javalab/hook/pay)" = 404 ] || fail "등록하지 않은 채널이 호출을 받음"
   [[ $(call PUT javalab/api/hook/pay/rule '{"sequence":[{"status":202}]}') == *'"success":true'* ]] || fail "규칙이 저장되지 않음"
   [ "$(code javalab/hook/pay/1)" = 202 ] || fail "등록한 채널이 호출을 받지 않음"
   local path
-  for path in hook/pay/../../api/jobs 'hook/pay/..;/..;/api/jobs' hook/pay/%2e%2e/%2e%2e/api/jobs 'hook;x/../api/jobs' hook/pay/..%2f..%2fapi/jobs; do
-    [[ $(code "javalab/$path") =~ ^40[0134]$ ]] || fail "토큰 없이 들어감: $path"
+  for path in hook/pay/../../api/reset 'hook/pay/..;/..;/api/reset' hook/pay/%2e%2e/%2e%2e/api/reset 'hook;x/../api/reset' hook/pay/..%2f..%2fapi/reset; do
+    [[ $(code "javalab/$path" POST) =~ ^40[034]$ ]] || fail "헤더 없이 들어감: $path"
   done
   [[ $(call POST javalab/api/call/send '{"url":"http://127.0.0.1:8080/javalab/hook/pay"}') == *'"status":202'* ]] || fail "자기 자신을 호출하지 못함"
   [[ $(call POST javalab/api/call/send '{"url":"http://169.254.169.254/"}') == *TARGET_NOT_ALLOWED* ]] || fail "허용하지 않은 주소를 호출함"

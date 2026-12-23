@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 verify() {
   # name과 dir은 종료할 때 trap에서 쓰므로 local로 두지 않는다
-  local image=$1 war=$2 token=verify-token-0123456789 n body port saver
+  local image=$1 war=$2 n body port saver
   name=javalab-ha-$(tr -c 'a-z0-9\n' - <<<"$image")
   dir=$(mktemp -d)
   trap 'docker rm -f "$name-lb" "$name-1" "$name-2" >/dev/null 2>&1 || true; docker network rm "$name" >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
@@ -37,7 +37,7 @@ X
   for n in 1 2; do
     mkdir "$dir/app$n"
     cp "$war" "$dir/app$n/javalab.war"
-    printf 'chaos:\n  instance-name: WAS%s\n  token: %s\n' "$n" "$token" >"$dir/app$n/javalab.yml"
+    printf 'chaos:\n  instance-name: WAS%s\n' "$n" >"$dir/app$n/javalab.yml"
     docker create --name "$name-$n" --network "$name" --network-alias "was$n" --memory 768m "$image" >/dev/null
     docker cp -q "$dir/app$n" "$name-$n:/opt/javalab"
     docker start "$name-$n" >/dev/null
@@ -50,7 +50,7 @@ X
   port=$(docker port "$name-lb" 80 | sed 's/.*://')
 
   call() { # 메서드, 경로, JSON 본문(선택)
-    curl -s -m 10 -X "$1" -b "$dir/cookies" -c "$dir/cookies" -H "X-Chaos-Token: $token" -H 'X-Chaos-Client: verify' \
+    curl -s -m 10 -X "$1" -b "$dir/cookies" -c "$dir/cookies" -H 'X-Chaos-Client: verify' \
       ${3:+-H 'Content-Type: application/json' -d "$3"} "http://127.0.0.1:$port/javalab/$2" || true
   }
   field() { grep -oE "\"$1\":\"[^\"]*\"" <<<"$2" | cut -d'"' -f4; }
@@ -66,6 +66,9 @@ X
   both_up || fail "두 서버가 번갈아 응답하지 않음"
   body=$(curl -s -o /dev/null -D - "http://127.0.0.1:$port/javalab/")
   grep -qiE '^X-Chaos-Instance: WAS[12]' <<<"$body" || fail "응답 헤더에 이름이 없음"
+  for n in home.js ha.js; do
+    curl -sf -o /dev/null "http://127.0.0.1:$port/javalab/$n" || fail "화면 파일이 열리지 않음: $n"
+  done
   saver=$(field savedBy "$(call POST api/web/session '{"value":"cart-3"}')")
   body=$(checks 6)
   [ "$body" = "$(printf '%s\n' "$saver KEPT cart-3" "WAS$((3 - ${saver#WAS})) LOST " | sort)" ] || fail "복제가 없을 때의 결과가 다름: $body"
@@ -88,6 +91,11 @@ X
   sleep 1
   body=$(checks 6)
   [ "$body" = "$(printf 'WAS1 KEPT cart-4\nWAS2 KEPT cart-4')" ] || fail "복제를 켰는데 유지되지 않음: $body"
+  # 호출 버튼은 어느 서버가 받든 같은 세션을 쓰고, 복제된 세션은 두 서버 모두에서 한 개로 세야 한다
+  body=$(for _ in 1 2 3 4; do call POST api/web/session/call | grep -oE '"state":"[A-Z_]+"'; done | sort -u)
+  [ "$body" = '"state":"KEPT"' ] || fail "호출 버튼이 세션을 이어받지 않음: $body"
+  body=$(for _ in 1 2 3 4; do call GET api/system/info | grep -oE '"active":[0-9]+'; done | sort -u)
+  [ "$body" = '"active":1' ] || fail "세션 수가 다름: $body"
   docker kill "$name-${saver#WAS}" >/dev/null
   body=$(checks 6)
   [ "$body" = "WAS$((3 - ${saver#WAS})) KEPT cart-4" ] || fail "저장한 서버를 내린 뒤 유지되지 않음: $body"

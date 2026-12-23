@@ -1,11 +1,14 @@
 package com.example.javalab;
 
+import com.example.javalab.guard.WebAccess;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 
 import java.io.IOException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,6 +59,30 @@ class SystemInfoTest {
     }
 
     @Test
+    void callButtonCreatesSessionAndCountsIt() throws IOException {
+        Http first = session("POST", "/call", null, null);
+        String cookie = first.header("Set-Cookie").split(";")[0];
+        assertThat(first.body).contains("\"state\":\"NONE\"", "\"reads\":1", "\"serverIp\":\"127.0.0.1\"",
+                "\"clientIp\":\"127.0.0.1\"");
+        assertThat(session("POST", "/call", cookie, null).body).contains("\"state\":\"KEPT\"", "\"reads\":2");
+        // 화면이 상태만 볼 때는 횟수가 오르지 않는다
+        assertThat(session("GET", "?count=false", cookie, null).body).contains("\"state\":\"KEPT\"", "\"reads\":2");
+
+        int before = activeSessions();
+        assertThat(before).isPositive();
+        session("DELETE", cookie, null);
+        assertThat(activeSessions()).isEqualTo(before - 1);
+        assertThat(session("POST", "/call", cookie, null).body).contains("\"state\":\"LOST\"", "\"reads\":1");
+        assertThat(activeSessions()).isEqualTo(before);
+    }
+
+    @Test
+    void showsServerUsage() throws IOException {
+        assertThat(get("/api/system/info", "abc-1").body)
+                .contains("\"addresses\":[", "\"processCpu\":", "\"systemCpu\":", "\"memoryTotal\":", "\"uptimeSeconds\":");
+    }
+
+    @Test
     void replacesUnsafeRequestId() throws IOException {
         assertThat(get("/api/system/info", "a b<c>").header("X-Request-Id")).matches("[0-9a-f-]{36}");
     }
@@ -63,16 +90,32 @@ class SystemInfoTest {
     @Test
     void servesDashboard() throws IOException {
         assertThat(get("/", "abc-1").body).contains("javalab");
-        assertThat(get("/app.js", "abc-1").status).isEqualTo(200);
-        assertThat(get("/style.css", "abc-1").status).isEqualTo(200);
+        // 접근 검사에서 빠뜨린 화면 파일이 있으면 그 화면이 통째로 멈춘다.
+        Matcher file = Pattern.compile("(?:src|href)=\"([\\w.]+)\"").matcher(get("/", "abc-1").body);
+        int files = 0;
+        for (; file.find(); files++) {
+            assertThat(WebAccess.isPublic("/" + file.group(1))).as(file.group(1)).isTrue();
+            assertThat(get("/" + file.group(1), "abc-1").status).as(file.group(1)).isEqualTo(200);
+        }
+        assertThat(files).isEqualTo(6);
+    }
+
+    private int activeSessions() throws IOException {
+        Matcher active = Pattern.compile("\"active\":(\\d+),\"recent\"").matcher(get("/api/system/info", "abc-1").body);
+        assertThat(active.find()).isTrue();
+        return Integer.parseInt(active.group(1));
     }
 
     private Http session(String method, String cookie, String body) throws IOException {
+        return session(method, "", cookie, body);
+    }
+
+    private Http session(String method, String path, String cookie, String body) throws IOException {
         String[] headers = cookie == null
                 ? new String[]{"X-Chaos-Client", "test", "Content-Type", "application/json"}
                 : new String[]{"X-Chaos-Client", "test", "Content-Type", "application/json", "Cookie", cookie};
         return Http.send(method, environment.getRequiredProperty("local.server.port", Integer.class),
-                "/api/web/session", body, headers);
+                "/api/web/session" + path, body, headers);
     }
 
     private Http get(String path, String requestId) throws IOException {

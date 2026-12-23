@@ -22,12 +22,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** 워커를 하나로 줄여, 워커가 모두 막힌 상황에서도 제어 포트로 멈출 수 있는지 본다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.profiles.active=chaos", "server.tomcat.threads.max=1", "server.tomcat.threads.min-spare=1",
-        "chaos.token=" + ChaosControlTest.TOKEN, "chaos.control.port=0",
+        "chaos.control.port=0",
         "chaos.home=${java.io.tmpdir}/javalab-test"})
 @Import(ChaosControlTest.Blocker.class)
 class ChaosControlTest {
-
-    static final String TOKEN = "test-token-0123456789";
 
     @TestConfiguration
     @RestController
@@ -56,11 +54,10 @@ class ChaosControlTest {
     }
 
     @Test
-    void refusesWithoutToken() throws IOException {
-        assertThat(Http.call("GET", port(), "/api/system/info").status).isEqualTo(401);
-        assertThat(Http.call("GET", port(), "/api;x=1/system/info").status).isNotEqualTo(200);
-        assertThat(Http.call("GET", port(), "/unknown").status).isEqualTo(401);
-        assertThat(Http.call("POST", control.port(), "/stop-all", "X-Chaos-Client", "t").status).isEqualTo(401);
+    void refusesRequestsFromOtherSites() throws IOException {
+        assertThat(Http.call("POST", port(), "/api/reset").body).contains("CLIENT_HEADER_REQUIRED");
+        assertThat(Http.call("POST", control.port(), "/stop-all").body).contains("CLIENT_HEADER_REQUIRED");
+        assertThat(Http.call("POST", port(), "/api;x=1/reset").status).isNotEqualTo(200);
         assertThat(Http.call("GET", control.port(), "/").status).isEqualTo(200);
     }
 
@@ -131,6 +128,6 @@ class ChaosControlTest {
 
     private Http call(String method, int port, String path) throws IOException {
         return Http.call(method, port, path,
-                "X-Chaos-Token", TOKEN, "X-Chaos-Client", "test", "X-Operator", "tester");
+                "X-Chaos-Client", "test", "X-Operator", "tester");
     }
 }

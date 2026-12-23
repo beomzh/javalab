@@ -1,12 +1,16 @@
 package com.example.javalab.controller;
 
 import com.example.javalab.env.RuntimeEnvironment;
+import com.example.javalab.env.ServerUsage;
 import com.example.javalab.guard.ChaosGate;
 import com.example.javalab.guard.Limits;
 import com.example.javalab.guard.Preflight;
 import com.example.javalab.guard.Scenario;
+import com.example.javalab.guard.SelfAddress;
 import com.example.javalab.job.ControlServer;
+import com.example.javalab.service.SessionCounter;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,19 +28,28 @@ public class SystemController {
     private final Limits limits;
     private final ControlServer control;
     private final Preflight preflight;
+    private final ServerUsage usage;
+    private final SessionCounter sessions;
 
     public SystemController(RuntimeEnvironment environment, ChaosGate gate, Limits limits,
-                            ControlServer control, Preflight preflight) {
+                            ControlServer control, Preflight preflight, ServerUsage usage,
+                            SessionCounter sessions) {
         this.environment = environment;
         this.gate = gate;
         this.limits = limits;
         this.control = control;
         this.preflight = preflight;
+        this.usage = usage;
+        this.sessions = sessions;
     }
 
     @GetMapping("/info")
-    public Map<String, Object> info() {
+    public Map<String, Object> info(@RequestAttribute(SelfAddress.ATTRIBUTE) SelfAddress self) {
         Map<String, Object> data = environment.snapshot();
+        Map<String, Object> server = usage.snapshot();
+        server.put("port", self.getPort());
+        data.put("usage", server);
+        data.put("sessions", sessions.snapshot());
         data.put("chaos", gate.snapshot());
         data.put("control", control.snapshot());
         data.put("guardrails", limits.snapshot());

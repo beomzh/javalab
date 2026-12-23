@@ -64,3 +64,6 @@ code { overflow-wrap: anywhere; }
 dialog { max-width: 480px; border: 1px solid var(--line); border-radius: 8px; padding: 20px; background: var(--surface); color: inherit; }
 dialog::backdrop { background: #0008; }
 dialog form { justify-content: flex-end; margin: 16px 0 0; }
+button.big { padding: 10px 28px; font-weight: 600; }
+a { color: var(--accent); }
+summary { cursor: pointer; margin-top: 8px; }

@@ -15,15 +15,13 @@
 <body>
 <h1>제어 화면</h1>
 <p>WAS가 응답하지 않아도 여기서 실행 중인 테스트를 모두 멈출 수 있습니다.</p>
-<p><label>토큰 <input id="token" type="password" autocomplete="off" placeholder="필요할 때만"></label></p>
 <p><button id="stop" type="button">전체 중지</button></p>
 <p id="message" role="status"></p>
 <ul id="running"></ul>
 <script>
   var message = document.getElementById('message'), list = document.getElementById('running');
   function call(method, path) {
-    var headers = { 'X-Chaos-Client': 'control' }, token = document.getElementById('token').value;
-    if (token) headers['X-Chaos-Token'] = token;
+    var headers = { 'X-Chaos-Client': 'control' };
     return fetch(path, { method: method, headers: headers }).then(function (r) {
       return r.json().then(function (b) { if (!r.ok) throw new Error(b.error.message); return b.data; });
     });

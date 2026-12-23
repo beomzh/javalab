@@ -24,13 +24,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** 연결 점검과 호출을 실제 HTTP로 확인한다. 외부 DB는 scripts/verify-db.sh에서 확인한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "chaos.token=" + ConnectionAndCallTest.TOKEN, "chaos.control.port=0", "server.address=0.0.0.0",
+        "chaos.control.port=0", "server.address=0.0.0.0",
         "chaos.home=${java.io.tmpdir}/javalab-test-2", "chaos.outbound.pool-size=2", "chaos.limits.call-seconds=3",
         "chaos.outbound.allowed-hosts=nowhere.invalid"})
 @Timeout(60)
 class ConnectionAndCallTest {
-
-    static final String TOKEN = "test-token-0123456789";
 
     @Autowired
     Environment environment;
@@ -67,12 +65,12 @@ class ConnectionAndCallTest {
 
         add("{'id':'web','type':'HTTP','url':'" + self("/index.html") + "'}");
         assertThat(data(api("POST", "/api/conn/targets/web/test", null))).containsEntry("ok", true);
-        add("{'id':'web401','type':'HTTP','url':'" + self("/api/jobs") + "'}");
-        assertThat(data(api("POST", "/api/conn/targets/web401/test", null)))
+        add("{'id':'web404','type':'HTTP','url':'" + self("/api/none") + "'}");
+        assertThat(data(api("POST", "/api/conn/targets/web404/test", null)))
                 .containsEntry("errorType", "UNEXPECTED_STATUS");
 
         assertThat(api("POST", "/api/conn/test-all", null).body).contains("\"target\":\"primary\"", "\"target\":\"dns\"");
-        for (String id : Arrays.asList("wrong", "dns", "web", "web401")) {
+        for (String id : Arrays.asList("wrong", "dns", "web", "web404")) {
             assertThat(api("DELETE", "/api/conn/targets/" + id, null).status).isEqualTo(200);
         }
     }
@@ -226,12 +224,11 @@ class ConnectionAndCallTest {
         String self = "\"http://127.0.0.1:" + port() + "\"";
         String trace = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
         Http relayed = Http.send("POST", port(), "/api/call/relay",
-                "{\"hops\":[" + self + "," + self + "],\"forwardToken\":true}", "Content-Type", "application/json",
-                "X-Chaos-Token", TOKEN, "X-Chaos-Client", "t", "X-Request-Id", "trace-me-123", "traceparent", trace);
+                "{\"hops\":[" + self + "," + self + "]}", "Content-Type", "application/json",
+                "X-Chaos-Client", "t", "X-Request-Id", "trace-me-123", "traceparent", trace);
         // 세 단계 모두 결과와 응답 봉투에 같은 ID가 한 번씩 들어간다
         assertThat(relayed.body.split("trace-me-123", -1)).hasSize(7);
         assertThat(relayed.body.split(trace, -1)).hasSize(4);
-        assertThat(relayed.body).doesNotContain(TOKEN);
         assertThat(api("POST", "/api/call/relay", "{\"hops\":[" + self + "," + self + "," + self + "," + self + ","
                 + self + "," + self + "]}").body).contains("LIMIT_EXCEEDED");
     }
@@ -239,7 +236,7 @@ class ConnectionAndCallTest {
     @Test
     void echoReturnsWhatArrived() throws IOException {
         Http echo = api("POST", "/api/web/echo?a=1", "{\"x\":1}");
-        assertThat(echo.body).contains("\"query\":\"a=1\"", "\\\"x\\\":1").doesNotContain(TOKEN);
+        assertThat(echo.body).contains("\"query\":\"a=1\"", "\\\"x\\\":1");
     }
 
     private void await(String path, String text) throws Exception {
@@ -272,7 +269,7 @@ class ConnectionAndCallTest {
 
     private Http api(String method, String path, String body) throws IOException {
         return Http.send(method, port(), path, body, "Content-Type", "application/json",
-                "X-Chaos-Token", TOKEN, "X-Chaos-Client", "test");
+                "X-Chaos-Client", "test");
     }
 
     private String self(String path) {

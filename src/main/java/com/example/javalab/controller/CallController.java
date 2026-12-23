@@ -3,7 +3,6 @@ package com.example.javalab.controller;
 import com.example.javalab.call.CallRequest;
 import com.example.javalab.call.CallService;
 import com.example.javalab.call.FaultServer;
-import com.example.javalab.guard.AccessPolicy;
 import com.example.javalab.guard.ChaosException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,7 +28,6 @@ public class CallController {
 
     public static class RelayRequest {
         public List<String> hops = new ArrayList<>();
-        public boolean forwardToken;
     }
 
     private final CallService calls;
@@ -55,9 +53,8 @@ public class CallController {
 
     @PostMapping("/relay")
     public Map<String, Object> relay(@RequestBody RelayRequest relay,
-                                     @RequestHeader(name = "X-Chaos-Hop", required = false) String hop,
-                                     @RequestHeader(name = AccessPolicy.TOKEN_HEADER, required = false) String token) {
-        return ApiResponse.ok(calls.relay(relay.hops, hop, token, relay.forwardToken));
+                                     @RequestHeader(name = "X-Chaos-Hop", required = false) String hop) {
+        return ApiResponse.ok(calls.relay(relay.hops, hop));
     }
 
     @GetMapping("/history")

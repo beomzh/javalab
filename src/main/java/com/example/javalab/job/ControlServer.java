@@ -54,18 +54,14 @@ public class ControlServer implements DisposableBean {
         this.json = json;
         String address = properties.getControl().getAddress();
         int port = properties.getControl().getPort();
-        this.policy = new AccessPolicy(properties.getToken(), AccessPolicy.isExposed(address));
+        this.policy = new AccessPolicy(AccessPolicy.isExposed(address));
 
         HttpServer created = null;
         String failure = null;
-        if (!policy.isUsable()) {
-            failure = "chaos.token이 없거나 짧아 제어 포트를 열지 않았습니다";
-        } else {
-            try {
-                created = HttpServer.create(new InetSocketAddress(address, port), 0);
-            } catch (IOException | RuntimeException e) {
-                failure = "제어 포트 " + address + ":" + port + "를 열지 못했습니다: " + e.getMessage();
-            }
+        try {
+            created = HttpServer.create(new InetSocketAddress(address, port), 0);
+        } catch (IOException | RuntimeException e) {
+            failure = "제어 포트 " + address + ":" + port + "를 열지 못했습니다: " + e.getMessage();
         }
         this.server = created;
         this.problem = failure;

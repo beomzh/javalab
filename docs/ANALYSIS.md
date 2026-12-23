@@ -24,11 +24,11 @@ java -Xmx256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m \
   --spring.profiles.active=chaos --server.tomcat.threads.max=20
 ```
 
-다른 터미널에서 아래를 한 번 실행합니다. 이후 명령은 모두 이 터미널에서 이어서 실행합니다. 토큰을 쓰는 환경이면 먼저 `CHAOS_TOKEN`에 값을 넣으세요.
+다른 터미널에서 아래를 한 번 실행합니다. 이후 명령은 모두 이 터미널에서 이어서 실행합니다.
 
 ```bash
 API=http://localhost:8080/api
-chaos() { curl -sS -X POST -H "X-Chaos-Client: guide" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" "$API/$1"; echo; }
+chaos() { curl -sS -X POST -H "X-Chaos-Client: guide" "$API/$1"; echo; }
 PID=$(jcmd -l | grep javalab | cut -d' ' -f1)
 chaos chaos/unlock
 ```
@@ -139,7 +139,7 @@ WAS 스레드 **전부가 같은 줄에서** 멈춰 있으면 그 줄이 원인�
 **복구.** 서비스 포트가 막혔으므로 제어 포트로 멈춥니다.
 
 ```bash
-curl -sS -X POST -H "X-Chaos-Client: guide" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" http://localhost:9090/stop-all; echo
+curl -sS -X POST -H "X-Chaos-Client: guide" http://localhost:9090/stop-all; echo
 ```
 
 ## 3. 데드락

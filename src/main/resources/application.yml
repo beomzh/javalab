@@ -41,8 +41,6 @@ chaos:
   # instance-name: WAS1
   # 이 앱만 쓰는 JVM일 때만 true. 외장 WAS에서 JVM 전체에 영향을 주는 테스트를 연다.
   exclusive-jvm: false
-  # 외부에서 접근할 수 있으면 반드시 설정한다. 16자 이상. 환경 변수로는 CHAOS_TOKEN.
-  # token:
   # 이력 파일 등을 두는 곳. 비우면 임시 폴더 아래 javalab
   # home: /opt/javalab
   # 잠금을 풀었을 때 다시 잠기기까지의 시간

@@ -5,23 +5,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 verify() {
-  local jar=$1 java=$2 token=verify-token-0123456789
+  local jar=$1 java=$2
   name=javalab-fault-$(basename "$jar" .jar)
   trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
   docker create --name "$name" --memory 768m --cpus 2 --pids-limit 300 --tmpfs /data:size=200m \
-    -p 127.0.0.1::8080 -p 127.0.0.1::9090 -e CHAOS_TOKEN=$token "eclipse-temurin:$java-jdk" \
+    -p 127.0.0.1::8080 -p 127.0.0.1::9090 "eclipse-temurin:$java-jdk" \
     java -Xmx128m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m -jar /app.jar \
     --spring.profiles.active=chaos --server.address=0.0.0.0 --chaos.control.address=0.0.0.0 --chaos.home=/data/lab \
     --server.tomcat.threads.max=20 --chaos.limits.disk-min-free-mb=100 >/dev/null
   docker cp -q "$jar" "$name:/app.jar"
   docker start "$name" >/dev/null
-  if python3 - "$name" "$token" "$(docker port "$name" 8080 | sed 's/.*://')" "$(docker port "$name" 9090 | sed 's/.*://')" <<'P'
+  if python3 - "$name" "$(docker port "$name" 8080 | sed 's/.*://')" "$(docker port "$name" 9090 | sed 's/.*://')" <<'P'
 import json, subprocess, sys, time, urllib.error, urllib.request
-name, token, web, control = sys.argv[1:]
+name, web, control = sys.argv[1:]
 
 def call(method, path, port=web, timeout=30):
     request = urllib.request.Request("http://127.0.0.1:%s/%s" % (port, path), method=method,
-                                     headers={"X-Chaos-Token": token, "X-Chaos-Client": "verify"})
+                                     headers={"X-Chaos-Client": "verify"})
     try:
         body = urllib.request.urlopen(request, timeout=timeout).read()
     except urllib.error.HTTPError as e:

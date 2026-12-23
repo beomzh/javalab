@@ -136,12 +136,10 @@
   $('web').value.oninput = webFields;
   $('web').onsubmit = function (event) {
     event.preventDefault();
-    var form = event.target, button = form.querySelector('button'), started = performance.now(), headers = {};
-    var token = sessionStorage.getItem('token');
-    if (token) headers['X-Chaos-Token'] = token;
+    var form = event.target, button = form.querySelector('button'), started = performance.now();
     button.disabled = true;
     say($('web-result'), '응답을 기다리는 중입니다.');
-    fetch(WEB[form.kind.value].path(form.value.value), { headers: headers, cache: 'no-store' }).then(function (response) {
+    fetch(WEB[form.kind.value].path(form.value.value), { cache: 'no-store' }).then(function (response) {
       // 큰 응답을 화면 메모리에 쌓지 않고 크기만 센다
       var size = 0, reader = response.body ? response.body.getReader() : null;
       function next() {
