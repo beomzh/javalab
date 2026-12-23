@@ -27,7 +27,7 @@ run_lane() {
   local log="$OUT/logs/java$java-$tool.log"
   # 캐시를 묶음마다 나눠 동시 쓰기 충돌을 피한다
   if ! docker run --rm --memory 2g -v "$SRC:/src:ro" -v "$OUT:/out" \
-      -v "chaoslab-cache-$tool-$java:/cache" "eclipse-temurin:$java-jdk" \
+      -v "javalab-cache-$tool-$java:/cache" "eclipse-temurin:$java-jdk" \
       bash /src/scripts/verify-lane.sh "$java" "$tool" "$boots" "$packagings" >"$log" 2>&1; then
     echo "FAIL java$java $tool: 묶음이 중단됨. $log" >>"$log"
   fi

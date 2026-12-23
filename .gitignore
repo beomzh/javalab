@@ -6,7 +6,7 @@ build/
 .vscode/
 .DS_Store
 *.log
-chaos-lab.yml
+javalab.yml
 
 # 작업 요청 기록 (공개하지 않음)
 PROMPT.md

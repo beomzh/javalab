@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.example</groupId>
-    <artifactId>jvm-chaos-lab</artifactId>
+    <artifactId>javalab</artifactId>
     <version>0.1.0</version>
     <packaging>${app.packaging}</packaging>
 
@@ -106,7 +106,7 @@
     </dependencies>
 
     <build>
-        <finalName>jvm-chaos-lab-${app.combination}</finalName>
+        <finalName>javalab-${app.combination}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -183,7 +183,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
                 <configuration>
-                    <mainClass>com.example.chaoslab.ChaosLabApplication</mainClass>
+                    <mainClass>com.example.javalab.JavaLabApplication</mainClass>
                 </configuration>
                 <executions>
                     <execution>

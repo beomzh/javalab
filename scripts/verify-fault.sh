@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 verify() {
   local jar=$1 java=$2 token=verify-token-0123456789
-  name=chaoslab-fault-$(basename "$jar" .jar)
+  name=javalab-fault-$(basename "$jar" .jar)
   trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
   docker create --name "$name" --memory 768m --cpus 2 --pids-limit 300 --tmpfs /data:size=200m \
     -p 127.0.0.1::8080 -p 127.0.0.1::9090 -e CHAOS_TOKEN=$token "eclipse-temurin:$java-jdk" \
@@ -138,7 +138,7 @@ P
 
 if [ "${1:-}" = one ]; then verify "$2" "$3"; exit; fi
 if [ $# = 0 ]; then
-  set -- build/matrix/gradle-jvm-chaos-lab-boot2-java8.jar 8 build/matrix/gradle-jvm-chaos-lab-boot3-java17.jar 17 \
-    build/matrix/gradle-jvm-chaos-lab-boot4-java21.jar 21
+  set -- build/matrix/gradle-javalab-boot2-java8.jar 8 build/matrix/gradle-javalab-boot3-java17.jar 17 \
+    build/matrix/gradle-javalab-boot4-java21.jar 21
 fi
 printf '%s %s\n' "$@" | xargs -P 3 -L 1 "$0" one

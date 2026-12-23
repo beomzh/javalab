@@ -15,7 +15,7 @@ get() { # 이미지에 curl이 없을 수 있어 bash로 요청한다
 
 check() {
   local boot=$1 packaging=$2 archive body pid expected
-  archive=jvm-chaos-lab-boot$boot-java$java.$packaging
+  archive=javalab-boot$boot-java$java.$packaging
   if [ "$tool" = gradle ]; then
     ./gradlew --console=plain clean build -PjavaVersion="$java" -Pboot="$boot" -Ppackaging="$packaging" || return 1
     archive=build/libs/$archive

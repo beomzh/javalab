@@ -1,10 +1,10 @@
 spring:
   application:
-    name: jvm-chaos-lab
+    name: javalab
   datasource:
     # DB 프로필이 없으면 H2를 쓴다
     # DB_CLOSE_DELAY를 쓰지 않는다. war를 내릴 때 풀이 닫히면 DB도 함께 정리돼야 한다
-    url: jdbc:h2:mem:chaoslab
+    url: jdbc:h2:mem:javalab
     username: sa
     password: ""
     hikari:
@@ -41,8 +41,8 @@ chaos:
   exclusive-jvm: false
   # 외부에서 접근할 수 있으면 반드시 설정한다. 16자 이상. 환경 변수로는 CHAOS_TOKEN.
   # token:
-  # 이력 파일 등을 두는 곳. 비우면 임시 폴더 아래 chaos-lab
-  # home: /opt/chaos-lab
+  # 이력 파일 등을 두는 곳. 비우면 임시 폴더 아래 javalab
+  # home: /opt/javalab
   # 잠금을 풀었을 때 다시 잠기기까지의 시간
   unlock-minutes: 30
   control:

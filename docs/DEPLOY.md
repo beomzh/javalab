@@ -21,11 +21,11 @@ Tomcat 버전에 맞는 war를 만듭니다([버전 표](../README.md#어떤-버
 ./gradlew build -Ppackaging=war
 ```
 
-`build/libs/jvm-chaos-lab-boot3-java17.war`를 서버로 옮깁니다. 이후 명령은 서버에서, **Tomcat을 실행하는 계정으로** 실행합니다. `/opt`에 쓸 수 없으면 다른 폴더로 바꾸세요.
+`build/libs/javalab-boot3-java17.war`를 서버로 옮깁니다. 이후 명령은 서버에서, **Tomcat을 실행하는 계정으로** 실행합니다. `/opt`에 쓸 수 없으면 다른 폴더로 바꾸세요.
 
 ```bash
-mkdir -p /opt/chaos-lab
-cp jvm-chaos-lab-boot3-java17.war /opt/chaos-lab/chaos-lab.war
+mkdir -p /opt/javalab
+cp javalab-boot3-java17.war /opt/javalab/javalab.war
 ```
 
 ## 2. 설정 파일
@@ -34,10 +34,10 @@ cp jvm-chaos-lab-boot3-java17.war /opt/chaos-lab/chaos-lab.war
 
 ```bash
 TOKEN=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-(umask 077 && cat > /opt/chaos-lab/chaos-lab.yml <<EOF
+(umask 077 && cat > /opt/javalab/javalab.yml <<EOF
 chaos:
   token: $TOKEN
-  home: /opt/chaos-lab/data
+  home: /opt/javalab/data
   # 이 앱만 쓰는 Tomcat일 때만 true. B 방식이면 false로 둔다
   exclusive-jvm: true
 EOF
@@ -47,15 +47,15 @@ EOF
 이 앱에만 적용되는 컨텍스트 파일을 만듭니다. `CATALINA_OPTS`에 Spring 프로필을 넣으면 같은 Tomcat의 다른 Spring 앱까지 바뀌므로 쓰지 않습니다.
 
 ```bash
-cat > /opt/chaos-lab/chaos-lab.xml <<'EOF'
-<Context docBase="/opt/chaos-lab/chaos-lab.war">
+cat > /opt/javalab/javalab.xml <<'EOF'
+<Context docBase="/opt/javalab/javalab.war">
   <Parameter name="spring.profiles.active" value="chaos"/>
-  <Parameter name="spring.config.additional-location" value="file:/opt/chaos-lab/chaos-lab.yml"/>
+  <Parameter name="spring.config.additional-location" value="file:/opt/javalab/javalab.yml"/>
 </Context>
 EOF
 ```
 
-이 파일을 Tomcat에 넣으면 올라가고 빼면 내려갑니다. 파일 이름이 주소가 되므로 `/chaos-lab`으로 접속합니다.
+이 파일을 Tomcat에 넣으면 올라가고 빼면 내려갑니다. 파일 이름이 주소가 되므로 `/javalab`으로 접속합니다.
 
 ## 3-A. 테스트용 인스턴스 띄우기
 
@@ -63,7 +63,7 @@ EOF
 
 ```bash
 export CATALINA_HOME=/usr/local/tomcat
-export CATALINA_BASE=/opt/chaos-tomcat
+export CATALINA_BASE=/opt/javalab-tomcat
 mkdir -p $CATALINA_BASE/{bin,conf/Catalina/localhost,logs,temp,webapps,work}
 cp $CATALINA_HOME/conf/*.* $CATALINA_BASE/conf/
 ```
@@ -91,7 +91,7 @@ EOF
 앱을 넣고 시작합니다.
 
 ```bash
-cp /opt/chaos-lab/chaos-lab.xml $CATALINA_BASE/conf/Catalina/localhost/
+cp /opt/javalab/javalab.xml $CATALINA_BASE/conf/Catalina/localhost/
 $CATALINA_HOME/bin/catalina.sh start
 sleep 15
 ```
@@ -99,7 +99,7 @@ sleep 15
 잘 떴는지 봅니다. `"sharedJvm":false`와 `"mode":"LOCKED"`가 나오면 됩니다.
 
 ```bash
-curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:18080/chaos-lab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
+curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:18080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
 ```
 
 ## 3-B. 쓰고 있는 Tomcat에 올리기
@@ -107,7 +107,7 @@ curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:18080/chaos-lab/api/system/
 3-A를 했다면 건너뜁니다. 먼저 `exclusive-jvm`을 끕니다. 켜 두면 다른 앱을 죽일 수 있는 테스트가 열립니다.
 
 ```bash
-sed -i 's/exclusive-jvm: true/exclusive-jvm: false/' /opt/chaos-lab/chaos-lab.yml
+sed -i 's/exclusive-jvm: true/exclusive-jvm: false/' /opt/javalab/javalab.yml
 ```
 
 컨텍스트 파일을 넣으면 재시작 없이 올라갑니다. `server.xml`의 `Host`에 `autoDeploy="false"`가 있으면 재시작해야 합니다.
@@ -115,9 +115,9 @@ sed -i 's/exclusive-jvm: true/exclusive-jvm: false/' /opt/chaos-lab/chaos-lab.ym
 ```bash
 export CATALINA_HOME=/usr/local/tomcat
 mkdir -p $CATALINA_HOME/conf/Catalina/localhost
-cp /opt/chaos-lab/chaos-lab.xml $CATALINA_HOME/conf/Catalina/localhost/
+cp /opt/javalab/javalab.xml $CATALINA_HOME/conf/Catalina/localhost/
 sleep 25
-curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:8080/chaos-lab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
+curl -sS -H "X-Chaos-Token: $TOKEN" http://localhost:8080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
 ```
 
 `"sharedJvm":true`가 나와야 합니다. 이때 Tomcat의 주소가 밖에 열려 있으면 이 앱도 밖에서 보입니다. 화면은 누구나 열 수 있지만, 토큰이 없으면 아무것도 실행하거나 조회할 수 없습니다. `/hook`으로 시작하는 주소만 토큰 없이 요청을 받으며, 응답 규칙을 저장한 채널만 해당합니다.
@@ -130,12 +130,12 @@ A 방식은 서버 안에서만 접속되므로 SSH로 연결합니다. 뒤의 9
 ssh -L 18080:localhost:18080 -L 9090:localhost:9090 <계정>@<서버>
 ```
 
-연결한 채로 http://localhost:18080/chaos-lab/ 을 열어 위의 토큰을 넣고, 위험한 테스트를 하려면 "잠금 해제"를 누릅니다. WAS가 멈춰 화면이 응답하지 않으면 http://localhost:9090 에서 멈춥니다.
+연결한 채로 http://localhost:18080/javalab/ 을 열어 위의 토큰을 넣고, 위험한 테스트를 하려면 "잠금 해제"를 누릅니다. WAS가 멈춰 화면이 응답하지 않으면 http://localhost:9090 에서 멈춥니다.
 
 토큰을 잊었다면 서버에서 확인합니다.
 
 ```bash
-grep token /opt/chaos-lab/chaos-lab.yml
+grep token /opt/javalab/javalab.yml
 ```
 
 ## 5. 내리기
@@ -143,7 +143,7 @@ grep token /opt/chaos-lab/chaos-lab.yml
 **쓰고 나면 바로 내리세요.** 먼저 실행 중인 테스트를 멈춥니다. `"restartRequired":true`가 나오면 이 앱만 내려서는 정리되지 않으니 Tomcat을 재시작해야 합니다. B 방식이면 포트를 `8080`으로 바꾸세요.
 
 ```bash
-curl -sS -X POST -H "X-Chaos-Client: deploy" -H "X-Chaos-Token: $TOKEN" http://localhost:18080/chaos-lab/api/reset; echo
+curl -sS -X POST -H "X-Chaos-Client: deploy" -H "X-Chaos-Token: $TOKEN" http://localhost:18080/javalab/api/reset; echo
 ```
 
 A 방식은 인스턴스를 종료합니다. 다음에 `catalina.sh start`로 다시 쓸 수 있습니다. **`CATALINA_BASE`가 테스트용 폴더인지 꼭 확인하세요.** 비어 있으면 쓰고 있는 Tomcat이 종료됩니다.
@@ -156,12 +156,12 @@ $CATALINA_HOME/bin/catalina.sh stop 30
 B 방식은 컨텍스트 파일을 빼면 그 앱만 내려갑니다. 잠시 뒤 404가 나오면 내려간 것입니다.
 
 ```bash
-mv $CATALINA_HOME/conf/Catalina/localhost/chaos-lab.xml /opt/chaos-lab/
+mv $CATALINA_HOME/conf/Catalina/localhost/javalab.xml /opt/javalab/
 sleep 15
-curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/chaos-lab/
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/javalab/
 ```
 
-더 쓰지 않을 거라면 `/opt/chaos-lab`(토큰과 이력이 있음)과 `/opt/chaos-tomcat`(힙 덤프가 있을 수 있음)을 내용을 확인한 뒤 지웁니다.
+더 쓰지 않을 거라면 `/opt/javalab`(토큰과 이력이 있음)과 `/opt/javalab-tomcat`(힙 덤프가 있을 수 있음)을 내용을 확인한 뒤 지웁니다.
 
 ## 문제가 생기면
 

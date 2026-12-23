@@ -24,4 +24,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'jvm-chaos-lab'
+rootProject.name = 'javalab'

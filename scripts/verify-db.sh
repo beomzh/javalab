@@ -21,7 +21,7 @@ cleanup() {
 trap cleanup EXIT
 
 db() {
-  local name=chaoslab-db-$1; shift
+  local name=javalab-db-$1; shift
   if [ -z "$(docker ps -q -f "name=^$name\$")" ]; then
     started+=("$name")
     docker run -d --rm --name "$name" "$@" >/dev/null

@@ -1,4 +1,4 @@
-# jvm-chaos-lab 설계서
+# javalab 설계서
 
 작성일 2026-12-22 · 상태: 5단계까지 모두 구현됨
 
@@ -114,7 +114,7 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 | Tomcat 11 + Java 21용 war | `./mvnw clean package -Pjava21,boot4,war` | `./gradlew build -PjavaVersion=21 -Pboot=4 -Ppackaging=war` |
 | 바로 실행 | `./mvnw spring-boot:run` | `./gradlew bootRun` |
 
-산출물 이름에 조합을 넣는다: `jvm-chaos-lab-boot2-java8.war`. 잘못된 WAS에 올리는 실수를 줄이려는 것이다.
+산출물 이름에 조합을 넣는다: `javalab-boot2-java8.war`. 잘못된 WAS에 올리는 실수를 줄이려는 것이다.
 
 ### 3-4. 빌드 스크립트에서 걸리기 쉬운 곳
 
@@ -224,16 +224,16 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 **설정은 이 앱에만 적용되게 한다.** `CATALINA_OPTS`에 `-Dspring.profiles.active`를 넣으면 같은 WAS의 다른 Spring 앱까지 바뀌고 재시작도 필요하다. Tomcat에서는 이 앱의 컨텍스트 파일을 쓴다.
 
 ```xml
-<!-- conf/Catalina/localhost/chaos-lab.xml -->
-<Context docBase="/opt/chaos-lab/chaos-lab.war">
+<!-- conf/Catalina/localhost/javalab.xml -->
+<Context docBase="/opt/javalab/javalab.war">
   <Parameter name="spring.profiles.active" value="chaos"/>
-  <Parameter name="spring.config.additional-location" value="file:/opt/chaos-lab/chaos-lab.yml"/>
+  <Parameter name="spring.config.additional-location" value="file:/opt/javalab/javalab.yml"/>
 </Context>
 ```
 
-war는 `webapps`가 아닌 `/opt/chaos-lab`에 둔다. 이 XML 파일을 넣으면 배포되고 지우면 내려가므로, 잠깐씩 띄우고 내릴 때 war와 설정 파일은 그대로 남는다.
+war는 `webapps`가 아닌 `/opt/javalab`에 둔다. 이 XML 파일을 넣으면 배포되고 지우면 내려가므로, 잠깐씩 띄우고 내릴 때 war와 설정 파일은 그대로 남는다.
 
-토큰과 DB 비밀번호는 `chaos-lab.yml`에 두고 WAS 계정만 읽게 한다. WAS에 같은 이름의 시스템 속성이 이미 있으면 그쪽이 우선하므로, 실제 적용된 프로필을 화면에 표시한다. 다른 WAS는 각자의 앱별 설정 방법을 따른다.
+토큰과 DB 비밀번호는 `javalab.yml`에 두고 WAS 계정만 읽게 한다. WAS에 같은 이름의 시스템 속성이 이미 있으면 그쪽이 우선하므로, 실제 적용된 프로필을 화면에 표시한다. 다른 WAS는 각자의 앱별 설정 방법을 따른다.
 
 - 파일과 로그는 WAS의 실행 위치가 아니라 `chaos.home` 아래에만 만든다.
 - 제어 포트 9090이 이미 쓰이고 있으면 앱은 뜨되 경고하고, 제어 포트가 있어야 멈출 수 있는 시나리오만 막는다. 포트는 `chaos.control.port`로 바꾼다.
@@ -545,16 +545,16 @@ HTML과 순수 JS만 쓰고 외부 CDN은 쓰지 않는다. 폐쇄망에서도 �
 ## 11. 디렉토리 구조
 
 ```text
-jvm-chaos-lab/
+javalab/
 ├── pom.xml, mvnw
 ├── build.gradle, settings.gradle, gradle.properties, gradlew
 ├── Dockerfile, compose.yml
 ├── scripts/               verify-matrix.sh, verify-lane.sh, verify-tomcat.sh, verify-fault.sh, verify-db.sh
-├── docs/                  DESIGN.md, ANALYSIS.md, DEPLOY.md
+├── docs/                  USAGE.md, ANALYSIS.md, DEPLOY.md, DESIGN.md
 └── src/
     ├── main/
-    │   ├── java/com/example/chaoslab/
-    │   │   ├── ChaosLabApplication.java
+    │   ├── java/com/example/javalab/
+    │   │   ├── JavaLabApplication.java
     │   │   ├── config/        설정 바인딩, DataSource, Swagger
     │   │   ├── controller/    System, Jvm, Cpu, Thread, Web, Io, Conn, Call, Hook, Job
     │   │   ├── service/       시나리오 구현

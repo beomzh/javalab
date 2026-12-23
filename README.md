@@ -1,4 +1,4 @@
-# jvm-chaos-lab
+# javalab
 
 **JVM, WAS, 네트워크 장애를 버튼이나 REST 호출로 재현하고 DB 연결을 점검하는 테스트 도구입니다.** APM, 힙 덤프, 스레드 덤프, 로그 수집기, 타임아웃 설정이 실제 장애에서 제대로 동작하는지 확인하려고 만듭니다.
 
@@ -6,7 +6,7 @@
 
 > 장애 재현, 연결 점검, 호출 보내기와 받기와 안전장치까지 구현돼 있습니다.
 
-[분석 가이드](docs/ANALYSIS.md) · [WAS 배포 안내](docs/DEPLOY.md) · [설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
+[사용법](docs/USAGE.md) · [분석 가이드](docs/ANALYSIS.md) · [WAS 배포 안내](docs/DEPLOY.md) · [설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
 
 ## 빠른 시작
 
@@ -34,19 +34,25 @@ WAS가 멈춰 화면이 응답하지 않으면 별도 포트로 열리는 제어
 
 ```bash
 ./gradlew bootJar
-java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/jvm-chaos-lab-boot3-java17.jar --spring.profiles.active=chaos
+java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
 ```
 
 장애를 낸 뒤 `jstack`, `jcmd` 등으로 원인을 찾는 연습은 [분석 가이드](docs/ANALYSIS.md)를 따라 하세요.
 
 ## 할 수 있는 일
 
-| 화면 | 기능 |
-|---|---|
-| 장애 | 힙, Direct, Metaspace 고갈, 스택 오버플로, CPU 부하, WAS 스레드 고갈, 데드락, 대량 스레드, 디스크 채우기, 로그 폭탄을 재현합니다. 응답 지연과 상태 코드, 큰 응답도 만들 수 있고, 스레드 덤프를 화면에서 봅니다. |
-| 연결 | DB(PostgreSQL, MySQL, MariaDB, Oracle, MongoDB), Redis, HTTP, TCP, TLS, DNS를 단계별로 점검해 **어디서 막혔는지** 보여줍니다. 주기적으로 감시하며 끊기고 복구된 시각을 남깁니다. |
-| 호출 | 타임아웃과 재시도를 정해 호출을 보내고, 반복 호출의 응답 시간을 집계합니다. `/hook/{채널}`로 받은 요청을 기록하고 정해 둔 응답(예: 503 두 번 뒤 200)과 콜백을 보냅니다. 응답 없음, 연결 끊김 같은 고장 난 서버도 띄울 수 있습니다. |
-| 상태 | 실행 환경, 실행 내역과 이력을 보고 모두 중지합니다. |
+| 하고 싶은 일 | 기능 | 사용법 |
+|---|---|---|
+| 메모리 부족을 재현 | 힙, Direct, Metaspace 고갈, 스택 오버플로, 강제 GC | [메모리](docs/USAGE.md#메모리) |
+| 앱이 멈추는 상황을 재현 | CPU 부하, WAS 스레드 고갈, 데드락, 대량 스레드, 스레드 덤프 | [CPU와 스레드](docs/USAGE.md#cpu와-스레드) |
+| 디스크와 로그 수집 확인 | 디스크 채우기, 로그 폭탄 | [디스크와 로그](docs/USAGE.md#디스크와-로그) |
+| 프록시 타임아웃과 크기 제한 확인 | 응답 지연, 상태 코드, 큰 응답, 업로드 | [느린 응답과 오류 응답](docs/USAGE.md#4-느린-응답과-오류-응답) |
+| DB나 서버가 연결되는지 확인 | DB 5종, Redis, HTTP, TCP, TLS, DNS를 단계별로 점검하고 끊긴 시각을 감시 | [연결 점검](docs/USAGE.md#5-연결-점검) |
+| 다른 서버로 호출 | 타임아웃, 재시도, 반복 호출의 응답 시간 집계 | [호출 보내기](docs/USAGE.md#6-호출-보내기) |
+| 웹훅이나 콜백 받기 | 받은 요청 기록, 정한 응답(예: 503 두 번 뒤 200), 콜백 | [호출 받기](docs/USAGE.md#7-호출-받기) |
+| 상대 서버가 고장 났을 때 확인 | 응답 없음, 연결 끊김, 느린 응답, 깨진 응답 | [고장 난 서버](docs/USAGE.md#8-고장-난-서버) |
+
+실행한 내용은 모두 이력에 남고, 언제든 한 번에 멈출 수 있습니다([멈추기](docs/USAGE.md#2-멈추기)).
 
 연결 대상은 화면에서 추가하거나 설정 파일에 적습니다. 화면에서 추가한 것은 재시작하면 사라집니다.
 
@@ -73,7 +79,7 @@ chaos:
 curl -X POST -H "X-Chaos-Token: $CHAOS_TOKEN" -H "X-Chaos-Client: curl" "http://localhost:8080/api/cpu/spike?threads=2&seconds=30"
 ```
 
-설정 항목은 [application.yml](src/main/resources/application.yml)에 있습니다.
+설정 방법은 [사용법의 설정](docs/USAGE.md#10-설정)에 있습니다.
 
 ## 어떤 버전으로 빌드하나
 
@@ -85,7 +91,7 @@ WAS에 맞춰 고릅니다. 버전이 맞지 않는 war는 동작하지 않습�
 | Tomcat 10.1 | 3.5 (기본) | 17, 21 | `./gradlew build -Ppackaging=war` | `./mvnw package -Pwar` |
 | Tomcat 11 | 4.2 | 17, 21 | `./gradlew build -Pboot=4 -Ppackaging=war` | `./mvnw package -Pboot4,war` |
 
-- 결과물은 Gradle이면 `build/libs`, Maven이면 `target`에 `jvm-chaos-lab-boot2-java8.war` 같은 이름으로 생깁니다.
+- 결과물은 Gradle이면 `build/libs`, Maven이면 `target`에 `javalab-boot2-java8.war` 같은 이름으로 생깁니다.
 - `war` 옵션을 빼면 내장 Tomcat이 들어 있는 jar가 됩니다.
 - Gradle은 선택한 버전의 JDK를 설치된 것 중에서 찾고, Maven은 `JAVA_HOME`을 씁니다.
 - Tomcat에 올리고 내리는 순서는 [WAS 배포 안내](docs/DEPLOY.md)에 있습니다.

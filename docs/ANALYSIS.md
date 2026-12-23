@@ -20,7 +20,7 @@
 ```bash
 java -Xmx256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m \
   -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=. \
-  -jar build/libs/jvm-chaos-lab-boot3-java17.jar \
+  -jar build/libs/javalab-boot3-java17.jar \
   --spring.profiles.active=chaos --server.tomcat.threads.max=20
 ```
 
@@ -29,7 +29,7 @@ java -Xmx256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m \
 ```bash
 API=http://localhost:8080/api
 chaos() { curl -sS -X POST -H "X-Chaos-Client: guide" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" "$API/$1"; echo; }
-PID=$(jcmd -l | grep jvm-chaos-lab | cut -d' ' -f1)
+PID=$(jcmd -l | grep javalab | cut -d' ' -f1)
 chaos chaos/unlock
 ```
 
@@ -68,7 +68,7 @@ jcmd $PID GC.class_histogram | head -9
 ```text
  num     #instances         #bytes  class name (module)
    1:        701502      140171040  [B (java.base@17.0.21.1)
-   2:        314550       10065600  com.example.chaoslab.service.MemoryScenarios$LeakedOrder
+   2:        314550       10065600  com.example.javalab.service.MemoryScenarios$LeakedOrder
    3:        380558        9133392  java.lang.String (java.base@17.0.21.1)
 ```
 
@@ -129,7 +129,7 @@ grep -A12 'exec-1"' threads.txt
 "http-nio-127.0.0.1-8080-exec-1" #25 daemon prio=5 ... waiting on condition
    java.lang.Thread.State: TIMED_WAITING (parking)
 	...
-	at com.example.chaoslab.service.ThreadScenarios.hold(ThreadScenarios.java:111)
+	at com.example.javalab.service.ThreadScenarios.hold(ThreadScenarios.java:111)
 ```
 
 WAS 스레드 **전부가 같은 줄에서** 멈춰 있으면 그 줄이 원인입니다. 실제로는 타임아웃 없는 외부 호출(`SocketInputStream.read`)이나 커넥션 풀 대기(`HikariPool.getConnection`)가 흔합니다. 쉬는 WAS 스레드는 `TaskQueue.take`나 `TaskQueue.poll`에 있으므로 이것과 구분하세요.
@@ -209,7 +209,7 @@ jstack $PID | grep -A5 -E "nid=($(printf '0x%x' $TID)|$TID) "
 ```text
 "chaos-cpu-spike-6ca66759-0" #56 daemon prio=5 os_prio=0 cpu=2512.45ms elapsed=2.53s tid=0x0000ffff0000bb90 nid=0xfa runnable
    java.lang.Thread.State: RUNNABLE
-	at com.example.chaoslab.service.CpuSpikeScenario.spin(CpuSpikeScenario.java:66)
+	at com.example.javalab.service.CpuSpikeScenario.spin(CpuSpikeScenario.java:66)
 ```
 
 여러 번 떠도 같은 메서드면 그곳이 원인입니다. 맨 위가 `GC Thread`나 `VM Thread`면 코드가 아니라 메모리 문제이니 [1절](#1-힙-메모리)로 가세요.
@@ -319,11 +319,11 @@ chaos "io/disk/fill?sizeMb=100"
 sleep 3
 ```
 
-**확인.** 어느 디스크가 찼는지 보고, 큰 파일을 찾습니다. 파일은 `chaos.home`(기본값은 임시 폴더의 `chaos-lab`) 아래에 있습니다.
+**확인.** 어느 디스크가 찼는지 보고, 큰 파일을 찾습니다. 파일은 `chaos.home`(기본값은 임시 폴더의 `javalab`) 아래에 있습니다.
 
 ```bash
 df -h /tmp
-du -ah /tmp/chaos-lab | sort -rh | head -4
+du -ah /tmp/javalab | sort -rh | head -4
 ```
 
 파일을 지웠는데도 공간이 늘지 않으면 프로세스가 아직 열어 두고 있는 것입니다. `lsof +L1`로 찾습니다.

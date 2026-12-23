@@ -83,7 +83,7 @@ springBoot {
     }
 }
 
-def archive = "jvm-chaos-lab-boot${boot}-java${targetJava}"
+def archive = "javalab-boot${boot}-java${targetJava}"
 tasks.named(war ? 'bootWar' : 'bootJar') {
     archiveFileName = "${archive}.${packaging}"
 }
