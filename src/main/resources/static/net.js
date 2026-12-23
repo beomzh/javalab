@@ -191,6 +191,32 @@
     });
   }
 
+  // 이 앱에 있는 주소만 쓴다. 어느 환경에서나 허용 목록 없이 부를 수 있다
+  var self, EXAMPLES = [
+    { name: '조회 (GET)', method: 'GET', path: '/api/web/echo?id=1', hint: '보낸 내용을 그대로 돌려줍니다. 응답에서 query가 id=1인지 보세요.' },
+    { name: '등록 (POST)', method: 'POST', path: '/api/web/echo', body: '{"name": "test"}', hint: '응답의 body에 보낸 본문이 그대로 나옵니다.' },
+    { name: '수정 (PUT)', method: 'PUT', path: '/api/web/echo', body: '{"id": 1, "name": "changed"}', hint: '응답의 method가 PUT인지 보세요.' },
+    { name: '삭제 (DELETE)', method: 'DELETE', path: '/api/web/echo?id=1', hint: '보낸 내용만 돌려주고 실제로 지우는 것은 없습니다.' },
+    { name: '서버 정보', method: 'GET', path: '/api/system/info', hint: '이 서버의 IP, CPU, 메모리, Java 버전이 나옵니다.' },
+    { name: '오류 응답 (503)', method: 'GET', path: '/api/web/status/503', hint: '503이 나오면 정상입니다. 재시도를 2로 바꾸면 세 번 시도합니다.' },
+    { name: '느린 응답 (2초)', method: 'GET', path: '/api/web/delay?seconds=2', hint: '걸린 시간이 2초쯤 나옵니다.' },
+    { name: '타임아웃', method: 'GET', path: '/api/web/delay?seconds=5', readTimeoutMs: 2000, hint: '5초 걸리는 응답을 2초만 기다립니다. "응답 시간 초과"가 나오면 정상입니다.' },
+    { name: '헤더 없이 호출 (403)', method: 'POST', path: '/api/web/echo', headers: '', hint: '이 앱은 값을 바꾸는 요청에 X-Chaos-Client 헤더를 요구합니다. 403이 나오면 정상입니다.' }
+  ];
+  EXAMPLES.forEach(function (example, index) { $('example').add(new Option(example.name, index)); });
+  $('example').onchange = function (event) {
+    var example = EXAMPLES[event.target.value], form = $('send');
+    Lab.show('example-hint', example ? example.hint : '');
+    if (!example) return;
+    form.method.value = example.method;
+    // 호출은 서버가 보내므로 브라우저의 주소가 아니라 서버에서 본 주소를 쓴다
+    form.url.value = self + example.path;
+    form.headers.value = example.headers != null ? example.headers : example.method === 'GET' ? ''
+      : 'X-Chaos-Client: test' + (example.body ? '\nContent-Type: application/json' : '');
+    form.body.value = example.body || '';
+    form.readTimeoutMs.value = example.readTimeoutMs || 5000;
+    form.retry.value = 0;
+  };
   $('send').onsubmit = function (event) {
     event.preventDefault();
     busy(submit(event.target), act(call('POST', 'api/call/send', request(), 75000))).then(function (r) { if (r) renderSent(r); });
@@ -278,7 +304,9 @@
   };
 
   // ---- 새로 고침. 보고 있는 화면의 내용만 가져온다
-  Lab.onRefresh = function (jobs) {
+  Lab.onRefresh = function (jobs, info) {
+    self = 'http://localhost:' + info.usage.port + info.runtime.contextPath;
+    $('example').disabled = false;
     if (Lab.view === 'conn') {
       renderMonitor(jobs);
       return call('GET', 'api/conn/targets').then(renderTargets);

@@ -306,6 +306,9 @@
   <div id="view-call" hidden>
   <section>
     <h2>호출 보내기</h2>
+    <p class="hint">이 서버에서 다른 서버의 API를 불러 봅니다. 메서드와 주소는 상대 시스템의 API 문서를 따르세요. 부를 곳이 없으면 예시를 골라 이 앱을 불러 볼 수 있습니다.</p>
+    <p><label>예시 <select id="example" disabled><option value="">고르면 아래가 채워집니다</option></select></label></p>
+    <p id="example-hint" class="hint" role="status" hidden></p>
     <form id="send">
       <label>메서드
         <select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select>
