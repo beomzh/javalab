@@ -8,6 +8,8 @@
 
 ### Added
 
+- **분석 가이드**: 장애를 낸 뒤 `jstat`, `jcmd`, `jstack`으로 원인을 찾는 과정을 장애별로 설명합니다. — 관련 파일: `docs/ANALYSIS.md`
+- **WAS 배포 안내**: 테스트용 Tomcat을 따로 띄우거나 쓰던 Tomcat에 올리고, 설정하고, 내리는 순서를 정리했습니다. — 관련 파일: `docs/DEPLOY.md`
 - **메모리 고갈**: 힙, Direct 메모리, Metaspace, 스택을 고갈시킵니다. OutOfMemoryError가 나면 붙잡은 메모리를 바로 놓아 앱이 다시 응답하게 합니다. — 관련 파일: `service/MemoryScenarios.java`
 - **스레드 장애와 덤프**: WAS 스레드 고갈, 데드락, 대량 스레드를 재현하고 스레드 덤프와 데드락 탐지 결과를 화면에서 봅니다. — 관련 파일: `service/ThreadScenarios.java`, `service/ThreadDump.java`
 - **디스크와 로그**: 정한 만큼 디스크를 채우고 로그를 쏟아냅니다. 디스크는 일정 공간을 남기며, 중지하면 파일을 지웁니다. — 관련 파일: `service/StorageScenarios.java`

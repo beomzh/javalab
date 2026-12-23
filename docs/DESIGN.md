@@ -1,6 +1,6 @@
 # jvm-chaos-lab 설계서
 
-작성일 2026-12-22 · 상태: 4단계까지 구현됨, 5단계(분석 가이드) 미구현
+작성일 2026-12-22 · 상태: 5단계까지 모두 구현됨
 
 ## 1. 목적과 범위
 
@@ -550,7 +550,7 @@ jvm-chaos-lab/
 ├── build.gradle, settings.gradle, gradle.properties, gradlew
 ├── Dockerfile, compose.yml
 ├── scripts/               verify-matrix.sh, verify-lane.sh, verify-tomcat.sh, verify-fault.sh, verify-db.sh
-├── docs/DESIGN.md
+├── docs/                  DESIGN.md, ANALYSIS.md, DEPLOY.md
 └── src/
     ├── main/
     │   ├── java/com/example/chaoslab/
@@ -605,6 +605,8 @@ jvm-chaos-lab/
 **3단계 결과 (2026-12-23):** 같은 DB 컨테이너에서 틀린 DB 이름이 계정 오류와 구분되는 것을 Boot 2, 3, 4 빌드로 확인했다. MySQL은 권한이 없는 계정에 DB가 없다는 사실을 알려주지 않으므로 두 경우를 한 분류로 묶었다.
 
 **4단계 결과 (2026-12-23):** 메모리 768MB, 프로세스 300개, 디스크 200MB로 제한한 컨테이너에서 Java 8, 17, 21로 힙, Direct, Metaspace, 스택, 스레드, WAS 스레드, 데드락, 디스크, 로그를 실제로 고갈시키고 복구되는 것을 확인했다. 이 과정에서 스레드가 바닥나면 제어 포트도 응답하지 못하는 문제를 찾아 고쳤다. `synchronized` 데드락은 설계대로 풀지 못했다고 알리고, 그 상태에서도 앱은 정상 종료됐다.
+
+**5단계 결과 (2026-12-23):** [분석 가이드](ANALYSIS.md)의 명령을 Java 8, 17, 21 컨테이너에서, [배포 안내](DEPLOY.md)의 명령을 Tomcat 10.1에서 두 방식 모두 순서대로 실행해 확인했다. SSH 터널과 Eclipse MAT 화면은 실행해 보지 않았다.
 
 | 명령 | 용도 | 걸린 시간 |
 |---|---|---|

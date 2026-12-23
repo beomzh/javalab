@@ -4,9 +4,9 @@
 
 같은 소스를 Spring Boot 2.7 / 3.5 / 4.2, Java 8 ~ 21, jar / war로 빌드할 수 있어 서버에 있는 WAS에 맞춰 올릴 수 있습니다.
 
-> **개발 중입니다.** 장애 재현, 연결 점검, 호출 보내기와 받기와 안전장치까지 구현돼 있습니다. 덤프 분석 가이드는 아직 없습니다.
+> 장애 재현, 연결 점검, 호출 보내기와 받기와 안전장치까지 구현돼 있습니다.
 
-[설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
+[분석 가이드](docs/ANALYSIS.md) · [WAS 배포 안내](docs/DEPLOY.md) · [설계서](docs/DESIGN.md) · [변경 내역](CHANGELOG.md) · [MIT 라이선스](LICENSE)
 
 ## 빠른 시작
 
@@ -29,6 +29,15 @@ curl http://localhost:8080/api/system/info
 ```
 
 WAS가 멈춰 화면이 응답하지 않으면 별도 포트로 열리는 제어 화면(http://localhost:9090)에서 모두 중지할 수 있습니다.
+
+위험한 테스트까지 해 보려면 `chaos` 프로필로 실행한 뒤 화면에서 잠금을 풉니다. 메모리 한도를 작게 두어야 PC에 부담이 없습니다.
+
+```bash
+./gradlew bootJar
+java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/jvm-chaos-lab-boot3-java17.jar --spring.profiles.active=chaos
+```
+
+장애를 낸 뒤 `jstack`, `jcmd` 등으로 원인을 찾는 연습은 [분석 가이드](docs/ANALYSIS.md)를 따라 하세요.
 
 ## 할 수 있는 일
 
@@ -79,7 +88,7 @@ WAS에 맞춰 고릅니다. 버전이 맞지 않는 war는 동작하지 않습�
 - 결과물은 Gradle이면 `build/libs`, Maven이면 `target`에 `jvm-chaos-lab-boot2-java8.war` 같은 이름으로 생깁니다.
 - `war` 옵션을 빼면 내장 Tomcat이 들어 있는 jar가 됩니다.
 - Gradle은 선택한 버전의 JDK를 설치된 것 중에서 찾고, Maven은 `JAVA_HOME`을 씁니다.
-- 외장 Tomcat에서 이 앱에만 설정을 적용하는 방법은 [설계서 4-6](docs/DESIGN.md)에 있습니다.
+- Tomcat에 올리고 내리는 순서는 [WAS 배포 안내](docs/DEPLOY.md)에 있습니다.
 
 H2, MySQL, MariaDB, PostgreSQL, Oracle, MongoDB 드라이버가 모두 들어 있습니다. DB는 경로, 계정, DB 이름이 맞는지와 간단한 쿼리가 되는지만 확인합니다. 테이블을 만들거나 장애를 일으키지 않습니다.
 
@@ -90,7 +99,7 @@ H2, MySQL, MariaDB, PostgreSQL, Oracle, MongoDB 드라이버가 모두 들어 �
 - [x] 2단계: 연결 테스트, 호출 보내기와 받기
 - [x] 3단계: DB 연동 확인 (경로, 계정, DB 이름, 간단한 쿼리)
 - [x] 4단계: JVM, 스레드, 웹, I/O 장애
-- [ ] 5단계: 분석 가이드
+- [x] 5단계: 분석 가이드, WAS 배포 안내
 
 ## 검증
 
