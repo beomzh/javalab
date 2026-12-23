@@ -81,6 +81,18 @@ X
   [[ $(call POST 'chaos-lab/api/call/fault-server?mode=HANG&minutes=5') == *'"state":"RUNNING"'* ]] || fail "고장 서버가 시작되지 않음"
   [[ $(call POST 'chaos-lab/api/conn/monitor?intervalSeconds=30&minutes=5') == *'"state":"RUNNING"'* ]] || fail "감시가 시작되지 않음"
 
+  # JVM을 나눠 쓰는 옆 앱에서는 JVM 전체에 영향을 주는 테스트가 막혀야 한다
+  [[ $(call POST other/api/jvm/gc) == *PREFLIGHT_BLOCKED* ]] || fail "공용 JVM에서 강제 GC가 실행됨"
+  [[ $(call POST 'other/api/jvm/heap/exhaust?maxMb=1') == *PREFLIGHT_BLOCKED* ]] || fail "공용 JVM에서 힙 고갈이 실행됨"
+  call POST chaos-lab/api/chaos/unlock >/dev/null
+  for path in 'jvm/heap/leak?maxMb=20&intervalMs=0' 'jvm/direct?maxMb=16' 'thread/deadlock' 'thread/create?count=20' \
+      'jvm/metaspace?maxClasses=100' 'io/disk/fill?sizeMb=1' 'thread/starve?count=5&seconds=50'; do
+    body=$(call POST "chaos-lab/api/$path")
+    [[ $body == *'"state":"RUNNING"'* || ($path == *metaspace* || $path == *disk*) && $body == *PREFLIGHT_BLOCKED* ]] || fail "시작되지 않음: $path $body"
+  done
+  sleep 1
+  [[ $(call GET chaos-lab/api/jobs) == *'"occupied":5'* ]] || fail "컨텍스트 경로가 있을 때 WAS 스레드를 차지하지 못함"
+
   # 부하를 켜 둔 채로 내려도 스레드와 제어 포트가 남지 않아야 한다
   [[ $(call POST 'chaos-lab/api/cpu/spike?threads=1&seconds=60') == *'"state":"RUNNING"'* ]] || fail "CPU 부하가 시작되지 않음"
 

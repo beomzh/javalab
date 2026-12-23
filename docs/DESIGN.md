@@ -1,6 +1,6 @@
 # jvm-chaos-lab 설계서
 
-작성일 2026-12-22 · 상태: 3단계까지 구현됨, 4단계부터 미구현
+작성일 2026-12-22 · 상태: 4단계까지 구현됨, 5단계(분석 가이드) 미구현
 
 ## 1. 목적과 범위
 
@@ -407,15 +407,15 @@ Connection Timeout은 문서용 예약 IP `192.0.2.1`로 재현한다. 네트워
 
 | 경로 | 파라미터 | 위험 | 구현 메모 |
 |---|---|---|---|
-| `POST /heap/leak` | `chunkKb, intervalMs, maxMb, shape` | 높음 | `BYTES`: 큰 배열. `OBJECTS`: 작은 객체 그래프, 덤프 분석 연습용 |
-| `POST /heap/exhaust` | `maxMb` | 높음 | 즉시 고갈 |
+| `POST /heap/leak` | `maxMb, chunkKb, intervalMs, shape, minutes` | 높음 | `BYTES`: 큰 배열. `OBJECTS`: 작은 객체 그래프, 덤프 분석 연습용 |
+| `POST /heap/exhaust` | `maxMb, minutes` | 높음 | 즉시 고갈 |
 | `POST /heap/clear` | | 낮음 | 비운 뒤 GC 전후 사용량 반환 |
-| `POST /metaspace` | `maxClasses` | 높음 | 새 ClassLoader로 템플릿 클래스를 반복 정의. CGLIB/Javassist와 달리 Java 17의 접근 제한에 걸리지 않음 |
+| `POST /metaspace` | `maxClasses, minutes` | 높음 | 새 ClassLoader로 템플릿 클래스를 반복 정의. CGLIB/Javassist와 달리 Java 17의 접근 제한에 걸리지 않음 |
 | `POST /stackoverflow` | `depth` (0은 무한) | 중간 | 전용 스레드에서 실행하고 도달 깊이 반환 |
-| `POST /direct` | `chunkMb, maxMb` | 높음 | 해제는 참조 제거 후 GC에 의존 |
+| `POST /direct` | `maxMb, chunkMb, minutes` | 높음 | 해제는 참조 제거 후 GC에 의존 |
 | `POST /gc` | | 낮음 | 전후 사용량과 GC 횟수 비교 |
 
-OOM은 Job 스레드에서 잡아 기록하지만, 그 순간 다른 스레드도 할당에 실패할 수 있다. 그래서 OOM 이후에는 재시작을 권하는 경고를 대시보드에 표시한다.
+OOM이 나면 Job 스레드에서 잡아 기록하고 붙잡은 메모리를 바로 놓는다. 상한에 먼저 닿으면 중지하거나 `minutes`가 지날 때까지 붙잡아 덤프를 뜰 수 있게 한다. OOM이 난 순간에는 다른 스레드도 할당에 실패할 수 있으므로, 실행 전 확인 창에서 끝난 뒤 재시작을 권한다.
 
 ### 7-2. CPU, 스레드 (`/api/cpu/*`, `/api/thread/*`)
 
@@ -423,9 +423,11 @@ OOM은 Job 스레드에서 잡아 기록하지만, 그 순간 다른 스레드�
 |---|---|---|---|
 | `POST /cpu/spike` | `threads, seconds` | 중간 | 중지 신호를 주기적으로 확인 |
 | `POST /thread/starve` | `count, seconds` | 높음 | 자기 자신에게 `count`번 요청을 보내 워커를 실제로 점유 |
-| `POST /thread/deadlock` | `type` | 높음 | 아래 참고 |
-| `POST /thread/create` | `count` | 높음 | 대기 상태의 데몬 스레드 생성, 일괄 종료 가능 |
+| `POST /thread/deadlock` | `type, minutes` | 높음 | 아래 참고 |
+| `POST /thread/create` | `count, minutes` | 높음 | 대기 상태의 데몬 스레드 생성, 일괄 종료 가능 |
 | `GET /thread/dump` | | 낮음 | 스레드 덤프와 데드락 탐지 결과 |
+
+`starve`가 보낸 요청은 `GET /thread/hold`에서 기다린다. 실행할 때마다 바뀌는 키가 있어야 하므로 밖에서 이 경로로 WAS 스레드를 막을 수 없다. 제어 포트의 스레드는 시작할 때 미리 만든다. 스레드를 더 만들 수 없을 때도 중지해야 하기 때문이다.
 
 데드락은 두 방식을 제공한다. `SYNCHRONIZED`는 jstack 분석에 맞지만 **재시작 외에는 풀 방법이 없다**. `REENTRANT`는 `lockInterruptibly`를 써서 중지 버튼으로 풀린다. 기본값은 `REENTRANT`다.
 
@@ -446,8 +448,8 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 
 | 경로 | 파라미터 | 위험 | 설명 |
 |---|---|---|---|
-| `POST /log/flood` | `lines, level, stackDepth, ratePerSec` | 중간 | 로그 파일은 크기 제한과 롤링 적용 |
-| `POST /disk/fill` | `sizeMb` | 높음 | 실제 데이터를 써서 공간을 점유 |
+| `POST /log/flood` | `lines, ratePerSecond, stackDepth, level, output` | 중간 | `FILE`: 전용 파일, 10MB씩 최대 3개. `LOGGER`: 앱 로그(외장 WAS는 보통 `catalina.out`). 롤링을 앱이 정할 수 없어 총량만 제한 |
+| `POST /disk/fill` | `sizeMb, minutes` | 높음 | 실제 데이터를 써서 공간을 점유. 중지하거나 만료되면 삭제 |
 | `GET /disk/files`, `DELETE /disk/files` | | 낮음 | 전용 폴더 안의 `chaos-*.tmp`만 대상 |
 
 ## 8. 공통 규약
@@ -509,7 +511,8 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 | 스레드 생성 | 2,000개 | 전용 JVM에서만, 500개 |
 | CPU 부하 | 코어 수 x 2 스레드, 300초 | 코어 수의 절반, 60초 |
 | 디스크 | 1회 1,024MB, 최소 2GB는 남김 | 1회 256MB, 최소 10GB는 남김 |
-| 로그 | 100,000줄 | 10,000줄 |
+| WAS 스레드 고갈 요청 | 1,000개 | 전용 JVM에서만, 500개 |
+| 로그 | 100,000줄, 200MB | 10,000줄, 50MB |
 | 응답 지연 | 300초 | 60초 |
 | 동시 응답 지연 | 100개 | 10개 |
 | 페이로드, 업로드 | 100MB | 50MB |
@@ -546,14 +549,14 @@ jvm-chaos-lab/
 ├── pom.xml, mvnw
 ├── build.gradle, settings.gradle, gradle.properties, gradlew
 ├── Dockerfile, compose.yml
-├── scripts/               verify-matrix.sh, verify-lane.sh, verify-tomcat.sh, verify-db.sh
+├── scripts/               verify-matrix.sh, verify-lane.sh, verify-tomcat.sh, verify-fault.sh, verify-db.sh
 ├── docs/DESIGN.md
 └── src/
     ├── main/
     │   ├── java/com/example/chaoslab/
     │   │   ├── ChaosLabApplication.java
     │   │   ├── config/        설정 바인딩, DataSource, Swagger
-    │   │   ├── controller/    System, Jvm, Cpu, Thread, Db, Web, Io, Conn, Call, Hook, Job
+    │   │   ├── controller/    System, Jvm, Cpu, Thread, Web, Io, Conn, Call, Hook, Job
     │   │   ├── service/       시나리오 구현
     │   │   ├── conn/          Target, Prober(단계별 점검), 오류 분류
     │   │   ├── call/          발신, 수신 기록, 응답 규칙, FaultServer
@@ -601,11 +604,14 @@ jvm-chaos-lab/
 
 **3단계 결과 (2026-12-23):** 같은 DB 컨테이너에서 틀린 DB 이름이 계정 오류와 구분되는 것을 Boot 2, 3, 4 빌드로 확인했다. MySQL은 권한이 없는 계정에 DB가 없다는 사실을 알려주지 않으므로 두 경우를 한 분류로 묶었다.
 
+**4단계 결과 (2026-12-23):** 메모리 768MB, 프로세스 300개, 디스크 200MB로 제한한 컨테이너에서 Java 8, 17, 21로 힙, Direct, Metaspace, 스택, 스레드, WAS 스레드, 데드락, 디스크, 로그를 실제로 고갈시키고 복구되는 것을 확인했다. 이 과정에서 스레드가 바닥나면 제어 포트도 응답하지 못하는 문제를 찾아 고쳤다. `synchronized` 데드락은 설계대로 풀지 못했다고 알리고, 그 상태에서도 앱은 정상 종료됐다.
+
 | 명령 | 용도 | 걸린 시간 |
 |---|---|---|
 | `scripts/verify-matrix.sh` | 세대별 대표 4개 조합 | 약 1~2분 |
 | `scripts/verify-matrix.sh full` | 전체 32개 조합 | 약 9분 (첫 실행, 동시 3개) |
 | `scripts/verify-tomcat.sh` | Tomcat 3종 배포. 먼저 위 명령으로 war를 만들어야 함 | 약 1분 |
+| `scripts/verify-fault.sh` | 제한된 컨테이너 3개에서 실제 고갈과 복구. 먼저 `verify-matrix.sh full`로 jar를 만들어야 함 | 약 30초 |
 | `scripts/verify-db.sh <jar>` | 실제 DB 6종 연결 점검 | 약 1분 (이미지를 받은 뒤) |
 
 Gradle은 선택한 Java 버전의 JDK를 설치된 것 중에서 찾고, Maven은 `JAVA_HOME`을 쓴다. 해당 버전이 없으면 위 스크립트처럼 Docker로 확인한다.

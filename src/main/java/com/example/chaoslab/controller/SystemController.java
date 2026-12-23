@@ -1,9 +1,9 @@
 package com.example.chaoslab.controller;
 
 import com.example.chaoslab.env.RuntimeEnvironment;
-import com.example.chaoslab.guard.ChaosException;
 import com.example.chaoslab.guard.ChaosGate;
 import com.example.chaoslab.guard.Limits;
+import com.example.chaoslab.guard.Preflight;
 import com.example.chaoslab.guard.Scenario;
 import com.example.chaoslab.job.ControlServer;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,13 +23,15 @@ public class SystemController {
     private final ChaosGate gate;
     private final Limits limits;
     private final ControlServer control;
+    private final Preflight preflight;
 
     public SystemController(RuntimeEnvironment environment, ChaosGate gate, Limits limits,
-                            ControlServer control) {
+                            ControlServer control, Preflight preflight) {
         this.environment = environment;
         this.gate = gate;
         this.limits = limits;
         this.control = control;
+        this.preflight = preflight;
     }
 
     @GetMapping("/info")
@@ -46,14 +48,14 @@ public class SystemController {
     public Map<String, Object> preflight() {
         List<Object> result = new ArrayList<>();
         for (Scenario scenario : Scenario.ALL) {
-            ChaosException denial = gate.denial(scenario);
+            Preflight.Result check = preflight.check(scenario);
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", scenario.getId());
             item.put("title", scenario.getTitle());
             item.put("risk", scenario.getRisk());
             item.put("scope", scenario.getScope());
-            item.put("status", denial == null ? "READY" : "BLOCKED");
-            item.put("reason", denial == null ? null : denial.getMessage());
+            item.put("status", check.getStatus());
+            item.put("reason", check.getReason());
             result.add(item);
         }
         return ApiResponse.ok(result);

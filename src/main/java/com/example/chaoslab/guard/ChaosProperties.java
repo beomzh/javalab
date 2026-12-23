@@ -3,6 +3,8 @@ package com.example.chaoslab.guard;
 import com.example.chaoslab.conn.Target;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,6 +75,12 @@ public class ChaosProperties {
         public void setAddress(String address) {
             this.address = address;
         }
+    }
+
+    /** 이 앱이 파일을 만드는 유일한 곳. */
+    public Path homePath() {
+        return (home == null || home.trim().isEmpty()
+                ? Paths.get(System.getProperty("java.io.tmpdir"), "chaos-lab") : Paths.get(home)).toAbsolutePath();
     }
 
     public String getHome() {

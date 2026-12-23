@@ -18,7 +18,7 @@ public class WebAccess {
 
     private static final Logger log = LoggerFactory.getLogger(WebAccess.class);
     private static final Set<String> PUBLIC_PATHS = new HashSet<>(Arrays.asList(
-            "", "/", "/index.html", "/app.js", "/net.js", "/style.css", "/favicon.ico"));
+            "", "/", "/index.html", "/app.js", "/net.js", "/fault.js", "/style.css", "/favicon.ico"));
 
     private static final Pattern HOOK = Pattern.compile("/hook/[A-Za-z0-9_-]{1,40}(/.*)?");
     private static final Pattern AMBIGUOUS =

@@ -137,8 +137,8 @@ public class JobRegistry implements DisposableBean {
         timer.scheduleWithFixedDelay(() -> {
             try {
                 task.run();
-            } catch (RuntimeException e) {
-                // 예외가 새면 이후 실행이 모두 취소된다
+            } catch (Throwable e) {
+                // OOM을 일으키는 앱이라 Error도 잡는다. 예외가 새면 이후 실행이 모두 취소된다
                 log.error("주기 작업이 실패했습니다", e);
             }
         }, seconds, seconds, TimeUnit.SECONDS);

@@ -22,7 +22,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { border-color: var(--accent); color: var(--accent); }
 button.stop { border-color: var(--danger); background: var(--danger); color: var(--surface); font-weight: 600; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input[type=number] { width: 90px; }
+input[type=number] { width: 110px; }
 label { display: inline-flex; gap: 6px; align-items: center; }
 form { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
@@ -55,3 +55,10 @@ pre { margin: 8px 0 0; padding: 8px; border: 1px solid var(--line); border-radiu
 code { overflow-wrap: anywhere; }
 @media (max-width: 600px) { .pairs th { width: 110px; } }
 [hidden] { display: none !important; }
+#view-fault h3 { margin-top: 24px; color: inherit; font-weight: 600; }
+#view-fault .hint { margin: 0 0 8px; }
+#view-fault form + .hint { margin: 6px 0 0; color: var(--warn); }
+.outcome { margin: 6px 0 0; font-size: 13px; }
+dialog { max-width: 480px; border: 1px solid var(--line); border-radius: 8px; padding: 20px; background: var(--surface); color: inherit; }
+dialog::backdrop { background: #0008; }
+dialog form { justify-content: flex-end; margin: 16px 0 0; }

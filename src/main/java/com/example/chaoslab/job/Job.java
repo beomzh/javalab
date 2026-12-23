@@ -85,6 +85,13 @@ public final class Job {
         this.result = result;
     }
 
+    /** 중지되거나 만료될 때까지 지금 상태를 유지한다. 그때 InterruptedException으로 빠져나간다. */
+    public void hold() throws InterruptedException {
+        while (!isStopRequested()) {
+            Thread.sleep(1000);
+        }
+    }
+
     public String getId() {
         return id;
     }

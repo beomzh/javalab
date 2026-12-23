@@ -5,6 +5,7 @@ import com.example.chaoslab.guard.Caller;
 import com.example.chaoslab.guard.ChaosException;
 import com.example.chaoslab.guard.ChaosGate;
 import com.example.chaoslab.guard.ChaosProperties;
+import com.example.chaoslab.guard.Preflight;
 import com.example.chaoslab.util.JsonCodec;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -23,7 +24,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * WAS와 별개인 제어 포트. WAS 스레드가 모두 막혀도 여기서 멈출 수 있다.
@@ -44,7 +47,7 @@ public class ControlServer implements DisposableBean {
     private final String problem;
 
     public ControlServer(ChaosProperties properties, ScenarioRunner runner, JobRegistry jobs,
-                         ChaosGate gate, JsonCodec json) {
+                         ChaosGate gate, JsonCodec json, Preflight preflight) {
         this.runner = runner;
         this.jobs = jobs;
         this.gate = gate;
@@ -71,14 +74,18 @@ public class ControlServer implements DisposableBean {
             log.warn("{}. WAS 스레드가 막히면 중지할 수 없습니다", failure);
             return;
         }
-        this.executor = Executors.newFixedThreadPool(2, task -> {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
             Thread thread = new Thread(task, "chaos-control");
             thread.setDaemon(true);
             return thread;
         });
+        // 스레드를 더 만들 수 없는 상황에서도 중지할 수 있게 미리 만들어 둔다
+        pool.prestartAllCoreThreads();
+        this.executor = pool;
         created.setExecutor(executor);
         created.createContext("/", this::handle);
         created.start();
+        preflight.setControlAvailable(true);
         log.info("제어 포트: http://{}:{}", address, port());
     }
 

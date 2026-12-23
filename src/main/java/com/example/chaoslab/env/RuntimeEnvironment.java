@@ -64,6 +64,15 @@ public class RuntimeEnvironment {
                 && !environment.getProperty("chaos.exclusive-jvm", Boolean.class, false);
     }
 
+    /** 컨테이너 메모리 한도. 없으면 null. */
+    public Long memoryLimit() {
+        return (Long) ((Map<?, ?>) fixed.get("limits")).get("memoryLimitBytes");
+    }
+
+    public Long pidsLimit() {
+        return (Long) ((Map<?, ?>) fixed.get("limits")).get("pidsLimit");
+    }
+
     public Map<String, Object> snapshot() {
         Map<String, Object> result = new LinkedHashMap<>(fixed);
         result.put("memory", memory());

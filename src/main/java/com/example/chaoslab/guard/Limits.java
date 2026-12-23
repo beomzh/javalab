@@ -21,6 +21,17 @@ public class Limits {
         JOB_MINUTES(60, 30),
         DELAY_SECONDS(300, 60),
         CONCURRENT_DELAYS(100, 10),
+        HEAP_MB(2048, 2048),
+        DIRECT_MB(2048, 2048),
+        METASPACE_CLASSES(100_000, 100_000),
+        THREADS(2000, 500),
+        STARVE_REQUESTS(1000, 500),
+        DISK_MB(1024, 256),
+        /** 디스크를 채울 때 남겨 두는 공간. */
+        DISK_MIN_FREE_MB(2048, 10_240),
+        LOG_LINES(100_000, 10_000),
+        LOG_MB(200, 50),
+        PAYLOAD_MB(100, 50),
         CALL_COUNT(1000, 1000),
         CALL_CONCURRENCY(50, 10),
         CALL_SECONDS(60, 60);

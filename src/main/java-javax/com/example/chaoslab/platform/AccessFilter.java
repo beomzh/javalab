@@ -4,6 +4,7 @@ import com.example.chaoslab.controller.ApiResponse;
 import com.example.chaoslab.guard.Caller;
 import com.example.chaoslab.guard.ChaosException;
 import com.example.chaoslab.guard.OutboundGuard;
+import com.example.chaoslab.guard.SelfAddress;
 import com.example.chaoslab.guard.WebAccess;
 import com.example.chaoslab.util.JsonCodec;
 import org.springframework.core.Ordered;
@@ -42,6 +43,8 @@ class AccessFilter extends OncePerRequestFilter {
             // 공통 컨트롤러는 서블릿 타입을 쓰지 못하므로 속성으로 넘긴다
             request.setAttribute(Caller.PATH_ATTRIBUTE, path);
             request.setAttribute(Caller.QUERY_ATTRIBUTE, request.getQueryString());
+            request.setAttribute(SelfAddress.ATTRIBUTE, new SelfAddress(
+                    request.getLocalAddr(), request.getLocalPort(), request.getContextPath()));
             outbound.registerSelf(request.getLocalPort());
         } catch (ChaosException e) {
             response.setStatus(e.getStatus());

@@ -5,6 +5,7 @@ import com.example.chaoslab.guard.AuditLog;
 import com.example.chaoslab.guard.Caller;
 import com.example.chaoslab.guard.ChaosException;
 import com.example.chaoslab.guard.ChaosGate;
+import com.example.chaoslab.guard.Preflight;
 import com.example.chaoslab.guard.Scenario;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /** 시나리오를 실행하는 유일한 통로. 잠금 확인, 이력 기록, 실행을 순서대로 한다. */
 @Component
@@ -24,11 +26,14 @@ public class ScenarioRunner {
     private static final Logger log = LoggerFactory.getLogger(ScenarioRunner.class);
 
     private final ChaosGate gate;
+    private final Preflight preflight;
     private final AuditLog audit;
     private final JobRegistry jobs;
 
-    public ScenarioRunner(ChaosGate gate, AuditLog audit, JobRegistry jobs, RuntimeEnvironment runtime) {
+    public ScenarioRunner(ChaosGate gate, Preflight preflight, AuditLog audit, JobRegistry jobs,
+                          RuntimeEnvironment runtime) {
         this.gate = gate;
+        this.preflight = preflight;
         this.audit = audit;
         this.jobs = jobs;
         jobs.every(1, this::lockIfExpired);
@@ -41,11 +46,7 @@ public class ScenarioRunner {
     /** 잠금과 겹치면 안 되므로 확인부터 시작까지 한 덩어리로 처리한다. */
     public synchronized Job start(Scenario scenario, Map<String, Object> params, long ttlSeconds, Job.Body body) {
         Caller caller = Caller.current();
-        ChaosException denial = gate.denial(scenario);
-        if (denial != null) {
-            audit.record("REJECTED", caller, scenario.getId(), null, denial.getCode());
-            throw denial;
-        }
+        requireAllowed(scenario, caller);
         jobs.requireIdle(scenario.getId());
         String id = JobRegistry.newId(scenario.getId());
         audit.requireRecord("START", caller, scenario.getId(), id, params);
@@ -55,6 +56,34 @@ public class ScenarioRunner {
         } catch (Throwable e) {
             audit.record("END", caller, scenario.getId(), id, "시작 실패: " + e);
             throw e;
+        }
+    }
+
+    /** 바로 끝나는 작업. 확인과 이력은 Job과 똑같이 거친다. */
+    public <T> T once(Scenario scenario, Supplier<T> action) {
+        Caller caller = Caller.current();
+        requireAllowed(scenario, caller);
+        audit.requireRecord("START", caller, scenario.getId(), null, null);
+        return action.get();
+    }
+
+    private void requireAllowed(Scenario scenario, Caller caller) {
+        ChaosException denial = preflight.denial(scenario);
+        if (denial != null) {
+            audit.record("REJECTED", caller, scenario.getId(), null, denial.getCode());
+            throw denial;
+        }
+    }
+
+    /** 실행 중이면 멈춘다. 끝내지 못하면 예외를 던진다. */
+    public void stopScenario(Scenario scenario) {
+        for (Job job : jobs.running()) {
+            if (job.getScenario().equals(scenario.getId())) {
+                audit.record("STOP", Caller.current(), scenario.getId(), job.getId(), null);
+                if (!jobs.stop(Collections.singletonList(job)).isEmpty()) {
+                    throw new ChaosException(409, "STILL_RUNNING", "아직 멈추지 않았습니다: " + job.getId());
+                }
+            }
         }
     }
 

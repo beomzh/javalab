@@ -73,8 +73,8 @@
     if (!data.control.available) warnings.push(data.control.problem + '. 화면이 멈추면 중지할 수 없습니다.');
     show('warning', warnings.join(' '));
 
-    var max = data.guardrails, form = $('cpu');
-    form.threads.max = max.cpuThreads; form.seconds.max = max.cpuSeconds;
+    var max = data.guardrails;
+    document.querySelectorAll('input[data-max]').forEach(function (input) { input.max = max[input.dataset.max]; });
     $('cpu-hint').textContent = '코어 ' + data.os.processors + '개. 최대 ' + max.cpuThreads + '스레드, ' + max.cpuSeconds + '초까지 실행할 수 있습니다.';
     document.querySelectorAll('input[name=minutes]').forEach(function (input) { input.max = max.jobMinutes; });
     $('burst').count.max = max.callCount; $('burst').concurrency.max = max.callConcurrency;
@@ -97,11 +97,11 @@
     // 다시 그리면 키보드 초점이 사라지므로 되돌린다
     var focused = document.activeElement && document.activeElement.dataset.job;
     var body = $('jobs'); body.textContent = '';
-    if (!jobs.length) return empty(body, 6, '아직 실행한 테스트가 없습니다.');
+    if (!jobs.length) return empty(body, 7, '아직 실행한 테스트가 없습니다.');
     jobs.forEach(function (job) {
       var row = body.insertRow();
       var state = job.state === 'RUNNING' && job.stopRequested ? '중지하는 중' : STATES[job.state];
-      cells(row, [state + (job.error ? ': ' + job.error : ''), job.title, text('', job.params), time(job.startedAt), time(job.endedAt)]);
+      cells(row, [state + (job.error ? ': ' + job.error : ''), job.title, text('', job.params), window.Lab.outcome ? window.Lab.outcome(job) : '', time(job.startedAt), time(job.endedAt)]);
       var cell = row.insertCell();
       if (job.state !== 'RUNNING') return;
       var button = document.createElement('button');
@@ -127,7 +127,7 @@
         if (failures) show('error', '');
         failures = 0;
         renderInfo(r[0]); renderJobs(r[1]); renderAudit(r[2]);
-        if (window.Lab.onRefresh) return window.Lab.onRefresh(r[1]);
+        if (window.Lab.onRefresh) return window.Lab.onRefresh(r[1], r[0]);
       }).catch(function (e) {
         failures++;
         if (e.answered) show('error', e.message);
@@ -141,10 +141,6 @@
     sessionStorage.setItem('token', $('token').value);
     refresh();
   };
-  $('cpu').onsubmit = function (event) {
-    event.preventDefault();
-    act(call('POST', 'api/cpu/spike?' + new URLSearchParams(new FormData(event.target))));
-  };
   $('stop-all').onclick = function () {
     act(call('POST', 'api/reset')).then(function (result) {
       if (result && result.restartRequired) show('error', '멈추지 못한 테스트가 있습니다. 앱을 재시작해야 합니다: ' + result.remaining.join(', '));
@@ -154,15 +150,15 @@
   $('lock').onclick = function () { act(call('POST', 'api/chaos/lock')); };
 
   function route() {
-    var view = /^#(conn|call)$/.test(location.hash) ? location.hash.slice(1) : 'status';
-    ['status', 'conn', 'call'].forEach(function (name) { $('view-' + name).hidden = name !== view; });
+    var view = /^#(fault|conn|call)$/.test(location.hash) ? location.hash.slice(1) : 'status';
+    ['status', 'fault', 'conn', 'call'].forEach(function (name) { $('view-' + name).hidden = name !== view; });
     document.querySelectorAll('nav a').forEach(function (a) {
       if (a.hash === '#' + view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     window.Lab.view = view;
   }
   window.Lab = { $: $, call: call, act: act, text: text, time: time, cells: cells, empty: empty, show: show, refresh: refresh };
-  window.addEventListener('hashchange', function () { route(); refresh(); });
+  window.addEventListener('hashchange', function () { route(); window.scrollTo(0, 0); refresh(); });
   route();
 
   (function loop() { refresh().then(function () { setTimeout(loop, 2000); }); })();

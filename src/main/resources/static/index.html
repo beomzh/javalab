@@ -19,6 +19,7 @@
   </div>
   <nav class="bar" aria-label="화면">
     <a href="#status">상태</a>
+    <a href="#fault">장애</a>
     <a href="#conn">연결</a>
     <a href="#call">호출</a>
   </nav>
@@ -37,20 +38,10 @@
 
   <div id="view-status">
   <section>
-    <h2>CPU 부하</h2>
-    <form id="cpu">
-      <label>스레드 <input name="threads" type="number" min="1" value="1" required></label>
-      <label>시간(초) <input name="seconds" type="number" min="1" value="30" required></label>
-      <button type="submit" class="primary">시작</button>
-    </form>
-    <p id="cpu-hint" class="hint"></p>
-  </section>
-
-  <section>
     <h2>실행 내역</h2>
     <div class="scroll">
       <table>
-        <thead><tr><th>상태</th><th>테스트</th><th>설정</th><th>시작</th><th>종료</th><th></th></tr></thead>
+        <thead><tr><th>상태</th><th>테스트</th><th>설정</th><th>결과</th><th>시작</th><th>종료</th><th></th></tr></thead>
         <tbody id="jobs"></tbody>
       </table>
     </div>
@@ -71,6 +62,157 @@
     <div id="info"></div>
   </section>
   </div>
+
+  <div id="view-fault" hidden>
+  <p class="hint">위험도가 높은 테스트는 chaos 프로필로 실행하고 위의 잠금을 풀어야 시작할 수 있습니다.</p>
+  <section>
+    <h2>메모리</h2>
+    <h3>힙 메모리</h3>
+    <p class="hint">조금씩 늘리면 누수, 간격을 0으로 두면 즉시 고갈입니다. OutOfMemoryError가 나면 바로 놓아줍니다.</p>
+    <form id="heap" data-scenario="heap" data-path="api/jvm/heap/leak">
+      <label>최대(MB) <input name="maxMb" type="number" min="1" data-max="heapMb" value="256" required></label>
+      <label>한 번에(KB) <input name="chunkKb" type="number" min="1" max="10240" value="1024" required></label>
+      <label>간격(ms) <input name="intervalMs" type="number" min="0" max="10000" value="100" required></label>
+      <label>형태
+        <select name="shape"><option value="BYTES">큰 배열</option><option value="OBJECTS">작은 객체 (덤프 연습용)</option></select>
+      </label>
+      <label>유지(분) <input name="minutes" type="number" min="1" value="5" required></label>
+      <button type="submit">시작</button>
+      <button id="heap-clear" type="button">비우고 GC</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>Direct 메모리</h3>
+    <p class="hint">힙 밖의 버퍼를 고갈시킵니다.</p>
+    <form id="direct" data-scenario="direct" data-path="api/jvm/direct">
+      <label>최대(MB) <input name="maxMb" type="number" min="1" data-max="directMb" value="256" required></label>
+      <label>한 번에(MB) <input name="chunkMb" type="number" min="1" max="64" value="8" required></label>
+      <label>유지(분) <input name="minutes" type="number" min="1" value="5" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>Metaspace</h3>
+    <p class="hint">클래스를 계속 만들어 채웁니다.</p>
+    <form id="metaspace" data-scenario="metaspace" data-path="api/jvm/metaspace">
+      <label>최대 클래스 수 <input name="maxClasses" type="number" min="1" data-max="metaspaceClasses" value="100000" required></label>
+      <label>유지(분) <input name="minutes" type="number" min="1" value="5" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>스택 오버플로</h3>
+    <p class="hint">전용 스레드에서 끝없이 재귀합니다. 앱에는 영향이 없습니다.</p>
+    <form id="stack" data-scenario="stack-overflow" data-path="api/jvm/stackoverflow">
+      <label>깊이 (0은 끝까지) <input name="depth" type="number" min="0" max="1000000" value="0" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>강제 GC</h3>
+    <p class="hint">실행 전후의 힙 사용량을 비교합니다.</p>
+    <form id="gc" data-scenario="gc" data-path="api/jvm/gc">
+      <button type="submit">실행</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+  </section>
+
+  <section>
+    <h2>CPU와 스레드</h2>
+    <h3>CPU 부하</h3>
+    <p class="hint"><span id="cpu-hint"></span></p>
+    <form id="cpu" data-scenario="cpu-spike" data-path="api/cpu/spike">
+      <label>스레드 <input name="threads" type="number" min="1" data-max="cpuThreads" value="1" required></label>
+      <label>시간(초) <input name="seconds" type="number" min="1" data-max="cpuSeconds" value="30" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>WAS 스레드 고갈</h3>
+    <p class="hint">자기 자신에게 요청을 보내 WAS 스레드를 차지합니다. 화면도 멈추므로 제어 화면에서 중지하세요.</p>
+    <form id="starve" data-scenario="thread-starve" data-path="api/thread/starve">
+      <label>요청 수 <input name="count" type="number" min="1" data-max="starveRequests" value="250" required></label>
+      <label>시간(초) <input name="seconds" type="number" min="1" data-max="delaySeconds" value="30" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>대량 스레드</h3>
+    <p class="hint">아무 일도 하지 않는 스레드를 만듭니다.</p>
+    <form id="create" data-scenario="thread-create" data-path="api/thread/create">
+      <label>개수 <input name="count" type="number" min="1" data-max="threads" value="200" required></label>
+      <label>유지(분) <input name="minutes" type="number" min="1" value="5" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>데드락</h3>
+    <p class="hint">두 스레드가 서로의 락을 기다립니다.</p>
+    <form id="deadlock" data-scenario="deadlock" data-path="api/thread/deadlock">
+      <label>방식
+        <select name="type"><option value="REENTRANT">중지할 수 있음</option><option value="SYNCHRONIZED">재시작해야 풀림 (synchronized)</option></select>
+      </label>
+      <label>유지(분) <input name="minutes" type="number" min="1" value="5" required></label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>스레드 덤프</h3>
+    <div class="row"><button id="dump" type="button">덤프 뜨기</button><button id="dump-save" type="button" hidden>파일로 저장</button></div>
+    <div id="dump-result" class="result" hidden></div>
+  </section>
+
+  <section>
+    <h2>디스크와 로그</h2>
+    <h3>디스크 채우기</h3>
+    <p class="hint">중지하거나 시간이 지나면 만든 파일을 지웁니다.</p>
+    <form id="disk" data-scenario="disk-fill" data-path="api/io/disk/fill">
+      <label>크기(MB) <input name="sizeMb" type="number" min="1" data-max="diskMb" value="256" required></label>
+      <label>유지(분) <input name="minutes" type="number" min="1" value="5" required></label>
+      <button type="submit">시작</button>
+      <button id="disk-clean" type="button">남은 파일 정리</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+    <h3>로그 폭탄</h3>
+    <p class="hint">전용 파일은 10MB씩 최대 3개만 남습니다.</p>
+    <form id="log" data-scenario="log-flood" data-path="api/io/log/flood">
+      <label>줄 수 <input name="lines" type="number" min="1" data-max="logLines" value="10000" required></label>
+      <label>초당 줄 수 <input name="ratePerSecond" type="number" min="1" max="100000" value="1000" required></label>
+      <label>스택 깊이 <input name="stackDepth" type="number" min="0" max="100" value="0" required></label>
+      <label>레벨
+        <select name="level"><option value="INFO">INFO</option><option value="WARN">WARN</option><option value="ERROR">ERROR</option></select>
+      </label>
+      <label>보낼 곳
+        <select name="output"><option value="FILE">전용 파일</option><option value="LOGGER">앱 로그</option></select>
+      </label>
+      <button type="submit">시작</button>
+    </form>
+    <p class="hint reason" hidden></p>
+    <p class="outcome" role="status" hidden></p>
+  </section>
+
+  <section>
+    <h2>응답</h2>
+    <p class="hint">프록시나 클라이언트에서 직접 부를 주소입니다. API 토큰을 쓰면 X-Chaos-Token 헤더가 필요합니다.</p>
+    <form id="web">
+      <label>종류
+        <select name="kind"><option value="delay">응답 지연 (초)</option><option value="status">상태 코드</option><option value="payload">큰 JSON (MB)</option><option value="download">다운로드 (MB)</option></select>
+      </label>
+      <label>값 <input name="value" type="number" min="0" value="5" required></label>
+      <button type="submit">불러 보기</button>
+    </form>
+    <p class="hint">주소: <code id="web-url"></code></p>
+    <p id="web-result" class="outcome" role="status" hidden></p>
+  </section>
+  </div>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <form method="dialog" class="row"><button value="no" autofocus>취소</button><button value="yes" class="stop">실행</button></form>
+  </dialog>
 
   <div id="view-conn" hidden>
   <section>
@@ -212,5 +354,6 @@
 </main>
 <script src="app.js"></script>
 <script src="net.js"></script>
+<script src="fault.js"></script>
 </body>
 </html>

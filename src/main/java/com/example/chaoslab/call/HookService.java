@@ -5,6 +5,7 @@ import com.example.chaoslab.conn.Target;
 import com.example.chaoslab.guard.AuditLog;
 import com.example.chaoslab.guard.Caller;
 import com.example.chaoslab.guard.ChaosException;
+import com.example.chaoslab.guard.DelayLimiter;
 import com.example.chaoslab.guard.Limits;
 import com.example.chaoslab.guard.WebAccess;
 import com.example.chaoslab.util.JsonCodec;
@@ -27,7 +28,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /** 외부에서 온 호출을 기록하고 정해 둔 응답을 돌려준다. */
@@ -79,18 +79,18 @@ public class HookService implements DisposableBean {
     private final JsonCodec json;
     private final Limits limits;
     private final boolean exposed;
-    private final Semaphore delays;
+    private final DelayLimiter delays;
     private final ScheduledThreadPoolExecutor callbacks;
 
     public HookService(CallService calls, ConnectionService connections, AuditLog audit, JsonCodec json,
-                       Limits limits, WebAccess access) {
+                       Limits limits, WebAccess access, DelayLimiter delays) {
         this.calls = calls;
         this.connections = connections;
         this.audit = audit;
         this.json = json;
         this.limits = limits;
         this.exposed = access.isExposed();
-        this.delays = new Semaphore(limits.get(Limits.Key.CONCURRENT_DELAYS));
+        this.delays = delays;
         this.callbacks = new ScheduledThreadPoolExecutor(2, task -> {
             Thread thread = new Thread(task, "chaos-callback");
             thread.setDaemon(true);
@@ -199,17 +199,10 @@ public class HookService implements DisposableBean {
     }
 
     private Reply reply(HookRule.Step step) throws InterruptedException {
-        if (step.delayMs > 0) {
-            // 인증 없이 부를 수 있는 경로라 지연으로 WAS 스레드를 다 쓰지 못하게 막는다
-            if (!delays.tryAcquire()) {
-                return new Reply(503, "text/plain;charset=UTF-8",
-                        "too many delayed responses".getBytes(StandardCharsets.UTF_8));
-            }
-            try {
-                Thread.sleep(step.delayMs);
-            } finally {
-                delays.release();
-            }
+        // 인증 없이 부를 수 있는 경로라 지연으로 WAS 스레드를 다 쓰지 못하게 막는다
+        if (!delays.pause(step.delayMs)) {
+            return new Reply(503, "text/plain;charset=UTF-8",
+                    "too many delayed responses".getBytes(StandardCharsets.UTF_8));
         }
         return new Reply(step.status, step.contentType,
                 step.body == null ? new byte[0] : step.body.getBytes(StandardCharsets.UTF_8));

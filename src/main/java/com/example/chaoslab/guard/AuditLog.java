@@ -12,7 +12,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
@@ -37,7 +36,7 @@ public class AuditLog {
 
     @Autowired
     public AuditLog(ChaosProperties properties, JsonCodec json) {
-        this(home(properties).resolve("logs").resolve("audit.log"), json, MAX_BYTES);
+        this(properties.homePath().resolve("logs").resolve("audit.log"), json, MAX_BYTES);
     }
 
     AuditLog(Path file, JsonCodec json, long maxBytes) {
@@ -45,12 +44,6 @@ public class AuditLog {
         this.json = json;
         this.maxBytes = maxBytes;
         log.info("실행 이력 파일: {}", this.file);
-    }
-
-    private static Path home(ChaosProperties properties) {
-        String home = properties.getHome();
-        return home == null || home.trim().isEmpty()
-                ? Paths.get(System.getProperty("java.io.tmpdir"), "chaos-lab") : Paths.get(home);
     }
 
     /** 기록하지 못하면 예외를 던진다. 이력 없이 장애를 일으키지 않기 위해서다. */
