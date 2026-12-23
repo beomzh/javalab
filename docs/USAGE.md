@@ -10,8 +10,9 @@
 - [6. 호출 보내기](#6-호출-보내기)
 - [7. 호출 받기](#7-호출-받기)
 - [8. 고장 난 서버](#8-고장-난-서버)
-- [9. 이력](#9-이력)
-- [10. 설정](#10-설정)
+- [9. WAS 이중화 확인](#9-was-이중화-확인)
+- [10. 이력](#10-이력)
+- [11. 설정](#11-설정)
 - [자주 나오는 오류](#자주-나오는-오류)
 
 ## 1. 시작하기
@@ -30,7 +31,7 @@ Maven이면 `./mvnw clean package`로 빌드하고, 아래의 `build/libs`를 `t
 java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
 ```
 
-http://localhost:8080 (WAS는 위의 주소)을 열면 화면이 네 개 있습니다.
+http://localhost:8080 (WAS는 위의 주소)을 열면 화면이 다섯 개 있습니다.
 
 | 화면 | 하는 일 |
 |---|---|
@@ -38,6 +39,7 @@ http://localhost:8080 (WAS는 위의 주소)을 열면 화면이 네 개 있습�
 | 장애 | 메모리, 스레드, 디스크 장애와 느린 응답 만들기 |
 | 연결 | DB, Redis, HTTP 등이 연결되는지 점검 |
 | 호출 | 다른 서버로 호출을 보내고, 들어오는 호출을 받기 |
+| 이중화 | 서버가 바뀌어도 세션이 유지되는지 확인 |
 
 **처음에 할 일**
 
@@ -207,7 +209,7 @@ head -c 1000 /dev/zero | curl -sS -X POST -H "X-Chaos-Client: curl" -H "X-Chaos-
 | TLS 인증서 | 호스트, 포트 | 인증서 만료일과 신뢰 여부 |
 | DNS | 호스트 | 이름이 어떤 IP로 풀리는지 |
 
-앱이 뜬 PC나 서버에서 접속하므로, 확인하려는 서버에 올려야 의미가 있습니다. **WAS에서는 [설정](#10-설정)의 `allowed-hosts`에 적은 곳만** 추가할 수 있습니다. 아래 예의 `localhost:5432`도 적어야 합니다.
+앱이 뜬 PC나 서버에서 접속하므로, 확인하려는 서버에 올려야 의미가 있습니다. **WAS에서는 [설정](#11-설정)의 `allowed-hosts`에 적은 곳만** 추가할 수 있습니다. 아래 예의 `localhost:5432`도 적어야 합니다.
 
 ```bash
 api POST api/conn/targets '{"id":"my-app","type":"HTTP","url":"'$BASE'/"}'
@@ -233,11 +235,11 @@ api DELETE api/conn/targets/my-db
 | DB 이름이 틀림 (또는 권한 없음) | `DB_NOT_FOUND` | DB 이름, Oracle은 서비스 이름, 그 DB에 대한 권한 |
 | TLS 실패 | `TLS_FAILED` | 인증서 만료, 사설 인증서, TLS 포트가 맞는지 |
 | 응답 시간 초과 | `READ_TIMEOUT` | 접속은 됨. 상대 서버가 느리거나 멈춤 |
-| 허용되지 않은 주소 | `NOT_ALLOWED` | [설정](#10-설정)의 `allowed-hosts`에 추가 |
+| 허용되지 않은 주소 | `NOT_ALLOWED` | [설정](#11-설정)의 `allowed-hosts`에 추가 |
 
 MongoDB는 없는 DB 이름으로도 접속되므로, "컬렉션이 없습니다"가 나오면 이름을 다시 확인하세요.
 
-화면에서 추가한 대상은 재시작하면 사라집니다. 계속 쓸 대상은 [설정 파일](#10-설정)에 적으세요. WAS에 등록된 DataSource(JNDI)는 설정 파일로만 등록할 수 있습니다.
+화면에서 추가한 대상은 재시작하면 사라집니다. 계속 쓸 대상은 [설정 파일](#11-설정)에 적으세요. WAS에 등록된 DataSource(JNDI)는 설정 파일로만 등록할 수 있습니다.
 
 ## 6. 호출 보내기
 
@@ -320,7 +322,69 @@ api POST api/call/send '{"url":"http://localhost:18999/"}'
 api POST api/reset
 ```
 
-## 9. 이력
+## 9. WAS 이중화 확인
+
+로드 밸런서(L4, nginx, Apache) 뒤에 WAS가 두 대 이상 있을 때, **어느 서버가 응답했는지**와 **서버가 바뀌어도 세션이 남아 있는지** 봅니다.
+
+**준비**
+
+1. 서버마다 같은 war와 같은 토큰으로 올립니다([WAS 배포 안내](DEPLOY.md)).
+2. 서버마다 설정 파일에 **다른 이름**을 적고 앱을 다시 올립니다. 이름을 정하지 않으면 호스트 이름이 나오므로, 한 서버에 두 개를 띄웠다면 꼭 정하세요.
+
+   ```yaml
+   chaos:
+     instance-name: WAS1   # 두 번째 서버는 WAS2
+   ```
+
+3. 한 서버에 두 개를 띄웠다면 `chaos.home`과 제어 포트(`chaos.control.port`)도 서로 다르게 정합니다.
+
+**어느 서버가 응답했는지 보기**
+
+- 화면 왼쪽 위 앱 이름 옆에 서버 이름이 나옵니다. 로드 밸런서 주소로 접속하면 요청이 나뉠 때마다 이름이 바뀝니다. 한 서버로만 보내는 설정(sticky)이면 바뀌지 않습니다.
+- `instance-name`을 정했다면 모든 응답에 `X-Chaos-Instance` 헤더가 붙습니다. 토큰 없이도 보입니다. 호스트 이름은 내부 정보라 헤더에 넣지 않습니다.
+
+`BASE`를 로드 밸런서 주소로 정하고 여러 번 불러 비율을 봅니다.
+
+```bash
+for i in $(seq 10); do curl -s -o /dev/null -D - "$BASE/" | grep -i '^X-Chaos-Instance'; done | sort | uniq -c
+```
+
+**세션이 유지되는지 보기**
+
+1. 로드 밸런서 주소로 접속해 "이중화" 화면을 엽니다.
+2. "세션에 저장"을 누르고 "1초마다 확인"을 켭니다.
+3. "저장한 서버"에 나온 WAS를 내립니다.
+4. "확인 기록"에서 다른 서버가 응답할 때 세션이 어떻게 됐는지 봅니다.
+
+| 세션 | 뜻 |
+|---|---|
+| 유지됨, 저장한 서버와 응답한 서버가 다름 | 세션 복제가 동작함 |
+| 유지됨, 항상 같은 서버가 응답 | sticky로 보내는 중. 그 서버를 내려 봐야 복제 여부를 알 수 있음 |
+| 값을 잃음 | 세션은 복제됐지만 저장한 값이 없음. 비동기 복제에서 가끔 생김 |
+| 잃음 | 응답한 서버에 세션이 없음. 복제가 안 됐거나 만료됨 |
+| 잃음과 유지됨이 번갈아 나옴 | 복제도 sticky도 없음. 로그인이 풀렸다 돌아왔다 하는 증상의 원인 |
+| 응답 없음, HTTP 502 등 | 전환되는 동안 실패한 요청. 얼마나 이어지는지가 전환 시간 |
+
+"확인 횟수"는 확인할 때마다 세션에 다시 저장하는 값입니다. 서버가 바뀌었을 때 숫자가 줄면 마지막 변경이 복제되기 전에 전환된 것입니다. "잃음"이 나와도 새 세션을 만들지 않으므로 원래 서버가 돌아오면 다시 "유지됨"이 될 수 있습니다.
+
+명령으로 확인하려면 쿠키를 파일에 저장해야 합니다.
+
+```bash
+session() { # 메서드, JSON 본문(선택)
+  curl -sS -X "$1" -b cookies.txt -c cookies.txt -H "X-Chaos-Client: curl" -H "X-Chaos-Token: ${CHAOS_TOKEN:-}" \
+    ${2:+-H "Content-Type: application/json" -d "$2"} "$BASE/api/web/session"; echo
+}
+session POST '{"value":"cart-3"}'
+for i in 1 2 3 4; do session GET | grep -oE '"(instance|state|value|savedBy)":"[^"]*"' | tr '\n' ' '; echo; done
+session DELETE
+rm cookies.txt
+```
+
+**세션 복제는 WAS에서 켜야 합니다.** Tomcat은 `server.xml`의 `<Engine>` 안에 `<Cluster className="org.apache.catalina.ha.tcp.SimpleTcpCluster" channelSendOptions="6"/>`를 넣고, 서버를 한 대씩 차례로 시작합니다. `channelSendOptions`를 빼면 기본값인 비동기 복제라 응답은 빠르지만, 바쁠 때 값이 사라지는 경우가 있습니다. 직접 재 보니 세션 120개 중 1개였고, `6`(상대가 받은 것을 확인)에서는 120개 모두 유지됐습니다. 서버끼리 멀티캐스트 통신이 막혀 있으면 서로 찾지 못하므로 네트워크 담당자에게 확인하세요. 이 앱의 war에는 복제에 필요한 설정(`distributable`)이 들어 있습니다. 운영 앱의 `web.xml`에도 이 설정이 있어야 하고, 세션에 넣는 객체가 직렬화돼야 하므로 **이 앱에서 유지된다고 운영 앱도 유지된다는 뜻은 아닙니다.**
+
+**장애와 함께 보기.** 한 서버에만 [WAS 스레드 고갈](#cpu와-스레드)을 내면 로드 밸런서가 그 서버를 빼는지 볼 수 있습니다. 잠금 해제, 시작, 중지는 로드 밸런서를 거치지 말고 **그 서버의 주소로 직접** 하세요. 잠금과 실행 상태는 서버마다 따로입니다.
+
+## 10. 이력
 
 "상태" 화면에서 누가 언제 무엇을 했는지 봅니다. 파일로는 `chaos.home`(기본값은 임시 폴더의 `javalab`) 아래 `logs/audit.log`에 남습니다. API로 쓸 때 이름을 남기려면 `X-Operator` 헤더를 넣습니다. 한글 이름은 URL 인코딩해야 합니다.
 
@@ -331,12 +395,14 @@ api GET api/audit
 
 장애를 낸 시각과 모니터링 도구가 알린 시각을 비교할 때 이 이력을 기준으로 삼으세요.
 
-## 10. 설정
+## 11. 설정
 
 WAS에서는 `/opt/javalab/javalab.yml`에 적고 [앱을 다시 올립니다](DEPLOY.md#6-war나-설정-바꾸기). 내 PC에서는 `javalab.yml`을 만들고 `--spring.config.additional-location=file:./javalab.yml`을 붙여 실행합니다. 비밀번호가 들어가므로 저장소에 올리지 마세요. 이 저장소에서는 `.gitignore`에 들어 있습니다.
 
 ```yaml
 chaos:
+  # 이중화한 서버를 구분하는 이름. 영문, 숫자, . _ - 만. 비우면 호스트 이름
+  instance-name: WAS1
   # 밖에서 접속할 수 있으면 필수. 16자 이상
   token: "${CHAOS_TOKEN}"
   # 이력과 테스트 파일을 두는 곳

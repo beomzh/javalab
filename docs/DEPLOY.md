@@ -76,6 +76,8 @@ TOKEN=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 chaos:
   token: $TOKEN
   home: /opt/javalab/data
+  # 화면과 응답 헤더에 나오는 이름. 이중화했다면 서버마다 다르게
+  instance-name: WAS1
   # 이 앱만 쓰는 Tomcat일 때만 true. B 방식이면 false로 둔다
   exclusive-jvm: true
 EOF
@@ -86,7 +88,7 @@ EOF
 
 ```yaml
 chaos:
-  # 위에서 만든 token, home, exclusive-jvm은 그대로 두고 아래를 이어서 적는다
+  # 위에서 만든 token, home, instance-name, exclusive-jvm은 그대로 두고 아래를 이어서 적는다
   targets:
     - { id: order-db, type: JDBC, vendor: oracle, host: 10.0.0.21, port: 1521, database: ORCLPDB1, username: app, password: "비밀번호" }
     - { id: pay-api, type: HTTP, url: "https://pay.example.com/health" }

@@ -94,6 +94,7 @@ http://localhost:8080 을 열고, 위험한 테스트를 하려면 "잠금 해�
 | DB나 서버가 연결되는지 확인 | DB 5종, Redis, HTTP, TCP, TLS, DNS를 단계별로 점검하고 끊긴 시각을 감시 | [연결 점검](docs/USAGE.md#5-연결-점검) |
 | 다른 서버로 호출 | 타임아웃, 재시도, 반복 호출의 응답 시간 집계 | [호출 보내기](docs/USAGE.md#6-호출-보내기) |
 | 웹훅이나 콜백 받기 | 받은 요청 기록, 정한 응답(예: 503 두 번 뒤 200), 콜백 | [호출 받기](docs/USAGE.md#7-호출-받기) |
+| WAS 이중화 확인 | 응답한 서버 이름 표시, 서버가 바뀌어도 세션이 유지되는지 확인 | [WAS 이중화 확인](docs/USAGE.md#9-was-이중화-확인) |
 | 상대 서버가 고장 났을 때 확인 | 응답 없음, 연결 끊김, 느린 응답, 깨진 응답 | [고장 난 서버](docs/USAGE.md#8-고장-난-서버) |
 
 실행한 내용은 모두 이력에 남고, 언제든 한 번에 멈출 수 있습니다([멈추기](docs/USAGE.md#2-멈추기)).
@@ -123,7 +124,7 @@ chaos:
 curl -X POST -H "X-Chaos-Token: $CHAOS_TOKEN" -H "X-Chaos-Client: curl" "http://localhost:8080/api/cpu/spike?threads=2&seconds=30"
 ```
 
-설정 방법은 [사용법의 설정](docs/USAGE.md#10-설정)에 있습니다.
+설정 방법은 [사용법의 설정](docs/USAGE.md#11-설정)에 있습니다.
 
 ## 어떤 버전으로 빌드하나
 
@@ -161,7 +162,7 @@ Docker가 필요합니다. 조합마다 빌드, 테스트, 실행까지 확인�
 scripts/verify-matrix.sh
 ```
 
-전체 32개 조합은 `scripts/verify-matrix.sh full`, 외장 Tomcat 배포와 실제 고갈은 그다음에 `scripts/verify-tomcat.sh`와 `scripts/verify-fault.sh`로 확인합니다. 실제 DB 6종의 연결 점검은 `scripts/verify-db.sh <jar>`로 확인하며 python3도 필요합니다.
+전체 32개 조합은 `scripts/verify-matrix.sh full`, 외장 Tomcat 배포와 실제 고갈은 그다음에 `scripts/verify-tomcat.sh`와 `scripts/verify-fault.sh`로 확인합니다. nginx와 Tomcat 두 대의 세션 유지는 `scripts/verify-ha.sh`로 확인합니다. 실제 DB 6종의 연결 점검은 `scripts/verify-db.sh <jar>`로 확인하며 python3도 필요합니다.
 
 ## 라이선스
 

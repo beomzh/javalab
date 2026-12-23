@@ -64,7 +64,8 @@ X
   [[ $body == *'"profiles":[]'* && $body == *'"sharedJvm":true'* ]] || fail "설정이 옆 앱에 샘: $body"
   [[ $body == *'"available":false'* ]] || fail "제어 포트 충돌을 알리지 않음: $body"
   [ "$(code javalab/api/system/info)" = 401 ] || fail "토큰 없이 조회됨"
-  curl -sf "http://127.0.0.1:$port/javalab/" | grep -q javalab || fail "대시보드가 열리지 않음"
+  # grep -q로 바로 받으면 다 받기 전에 끊겨 curl이 실패할 수 있다
+  body=$(curl -sf "http://127.0.0.1:$port/javalab/") && [[ $body == *"<title>javalab"* ]] || fail "대시보드가 열리지 않음"
 
   # 호출 수신 경로만 토큰 없이 열리고, 그 경로를 거쳐 다른 API로 갈 수 없어야 한다
   [ "$(code javalab/hook/pay)" = 404 ] || fail "등록하지 않은 채널이 호출을 받음"
@@ -100,7 +101,8 @@ X
   # 컨텍스트 파일을 지우면 내려가고, 다시 넣으면 올라온다
   docker exec "$name" rm conf/Catalina/localhost/javalab.xml
   for _ in $(seq 40); do
-    [ "$(code javalab/)" = 404 ] && break; sleep 1
+    # 내려가는 중에 요청을 보내면 그 요청이 남은 것으로 잡히므로, 풀린 폴더가 사라지는지로 본다
+    docker exec "$name" test -d webapps/javalab || break; sleep 1
   done
   [[ $(info javalab) != *'"success":true'* ]] || fail "내려가지 않음"
   [[ $(info other) == *'"success":true'* ]] || fail "내린 뒤 옆 앱이 응답하지 않음"
@@ -108,7 +110,7 @@ X
   docker cp -q "$dir/context/javalab.xml" "$name:/usr/local/tomcat/conf/Catalina/localhost/javalab.xml"
   wait_for javalab '"profiles":["chaos"]' || fail "다시 배포되지 않음"
   [[ $body == *'"available":true'* ]] || fail "다시 배포한 뒤 제어 포트가 열리지 않음: $body"
-  if docker logs "$name" 2>&1 | grep -E 'memory leak|failed to stop it|failed to unregister'; then
+  if docker logs "$name" 2>&1 | grep -E -A25 'memory leak|failed to stop it|failed to unregister'; then
     fail "내릴 때 정리되지 않은 자원이 있음"
   fi
   echo "OK $image $(basename "$war")"

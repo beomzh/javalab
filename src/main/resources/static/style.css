@@ -26,6 +26,8 @@ input[type=number] { width: 110px; }
 label { display: inline-flex; gap: 6px; align-items: center; }
 form { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+.instance { border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; font-weight: 600; }
+.instance:empty { display: none; }
 .mode { font-weight: 600; }
 .mode.SAFE { color: var(--ok); } .mode.LOCKED { color: var(--muted); } .mode.UNLOCKED { color: var(--danger); }
 .notice { border-left: 4px solid var(--warn); padding: 8px 12px; margin: 0 0 16px; }

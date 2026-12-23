@@ -66,6 +66,8 @@
     $('unlock').hidden = mode === 'SAFE';
     $('unlock').textContent = mode === 'UNLOCKED' ? '시간 연장' : '잠금 해제';
     $('lock').hidden = mode !== 'UNLOCKED';
+    $('instance').textContent = data.runtime.instance;
+    document.title = data.runtime.instance + ' - javalab';
     if (data.control.port) controlPort = data.control.port;
 
     var warnings = [];
@@ -150,8 +152,8 @@
   $('lock').onclick = function () { act(call('POST', 'api/chaos/lock')); };
 
   function route() {
-    var view = /^#(fault|conn|call)$/.test(location.hash) ? location.hash.slice(1) : 'status';
-    ['status', 'fault', 'conn', 'call'].forEach(function (name) { $('view-' + name).hidden = name !== view; });
+    var view = /^#(fault|conn|call|ha)$/.test(location.hash) ? location.hash.slice(1) : 'status';
+    ['status', 'fault', 'conn', 'call', 'ha'].forEach(function (name) { $('view-' + name).hidden = name !== view; });
     document.querySelectorAll('nav a').forEach(function (a) {
       if (a.hash === '#' + view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });

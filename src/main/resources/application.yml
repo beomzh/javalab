@@ -37,6 +37,8 @@ server:
   port: 8080
 
 chaos:
+  # 이중화한 서버를 구분하는 이름. 화면과 X-Chaos-Instance 응답 헤더에 나온다. 비우면 호스트 이름을 화면에만 쓴다
+  # instance-name: WAS1
   # 이 앱만 쓰는 JVM일 때만 true. 외장 WAS에서 JVM 전체에 영향을 주는 테스트를 연다.
   exclusive-jvm: false
   # 외부에서 접근할 수 있으면 반드시 설정한다. 16자 이상. 환경 변수로는 CHAOS_TOKEN.

@@ -10,6 +10,7 @@
 <header>
   <div class="bar">
     <h1>javalab</h1>
+    <span id="instance" class="instance" title="이 화면에 응답한 서버"></span>
     <span id="mode" class="mode"></span>
     <button id="unlock" type="button" hidden>잠금 해제</button>
     <button id="lock" type="button" hidden>다시 잠그기</button>
@@ -22,6 +23,7 @@
     <a href="#fault">장애</a>
     <a href="#conn">연결</a>
     <a href="#call">호출</a>
+    <a href="#ha">이중화</a>
   </nav>
 </header>
 <main>
@@ -351,9 +353,35 @@
     </div>
   </section>
   </div>
+
+  <div id="view-ha" hidden>
+  <p class="hint">로드 밸런서 주소로 접속해서 쓰세요. 서버가 바뀌어도 세션이 남아 있는지 확인합니다.</p>
+  <section>
+    <h2>세션 확인</h2>
+    <form id="session">
+      <label>저장할 값 <input name="value" maxlength="200" value="test" autocomplete="off"></label>
+      <button type="submit" class="primary">세션에 저장</button>
+      <button id="session-check" type="button">지금 확인</button>
+      <button id="session-remove" type="button">세션 지우기</button>
+      <label><input id="session-auto" type="checkbox"> 1초마다 확인</label>
+    </form>
+    <p class="hint">저장한 뒤 "1초마다 확인"을 켜고 한 서버를 내려 보세요.</p>
+    <div id="session-result" class="result" aria-live="polite" hidden></div>
+  </section>
+  <section>
+    <h2>확인 기록</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>시각</th><th>응답한 서버</th><th>세션</th><th>값</th><th>저장한 서버</th><th>확인 횟수</th><th>세션 ID</th></tr></thead>
+        <tbody id="session-log"></tbody>
+      </table>
+    </div>
+  </section>
+  </div>
 </main>
 <script src="app.js"></script>
 <script src="net.js"></script>
 <script src="fault.js"></script>
+<script src="ha.js"></script>
 </body>
 </html>

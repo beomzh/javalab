@@ -39,11 +39,11 @@ public class RuntimeEnvironment {
     private final Map<String, Object> fixed;
 
     public RuntimeEnvironment(Environment environment, ServerInfo server,
-                              ObjectProvider<DataSource> dataSources, JsonCodec json) {
+                              ObjectProvider<DataSource> dataSources, JsonCodec json, InstanceName instance) {
         this.environment = environment;
         this.dataSources = dataSources;
         this.json = json;
-        this.fixed = detect(server);
+        this.fixed = detect(server, instance);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -86,7 +86,7 @@ public class RuntimeEnvironment {
                 System.getProperty("java.class.path"));
     }
 
-    private Map<String, Object> detect(ServerInfo server) {
+    private Map<String, Object> detect(ServerInfo server, InstanceName instance) {
         RuntimeMXBean runtime = ManagementFactory.getRuntimeMXBean();
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -110,6 +110,7 @@ public class RuntimeEnvironment {
         result.put("os", os);
 
         Map<String, Object> runtimeInfo = new LinkedHashMap<>();
+        runtimeInfo.put("instance", instance.value());
         runtimeInfo.put("deployment", deployment());
         runtimeInfo.put("sharedJvm", isSharedJvm());
         runtimeInfo.put("server", server.name());

@@ -14,6 +14,8 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,6 +45,8 @@ public class ThreadScenarios {
             this.seconds = seconds;
         }
     }
+
+    private static final int DRAIN_SECONDS = 2;
 
     private final ScenarioRunner runner;
     private final Limits limits;
@@ -90,13 +94,32 @@ public class ThreadScenarios {
         } finally {
             hold = null;
             current.release.countDown();
+            // 응답이 끝나기 전에 앱이 내려가면 WAS가 처리 중인 요청이 남았다고 보므로 잠깐 기다린다
+            long drained = System.nanoTime() + TimeUnit.SECONDS.toNanos(DRAIN_SECONDS);
             for (Socket socket : sockets) {
                 try {
+                    drain(socket, drained);
                     socket.close();
                 } catch (IOException e) {
                     // 이미 끊긴 연결이다
                 }
             }
+        }
+    }
+
+    /** 서버가 응답을 마치고 연결을 닫을 때까지 읽는다. */
+    private static void drain(Socket socket, long deadline) throws IOException {
+        byte[] buffer = new byte[1024];
+        long left;
+        try {
+            while ((left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())) > 0) {
+                socket.setSoTimeout((int) left);
+                if (socket.getInputStream().read(buffer) < 0) {
+                    return;
+                }
+            }
+        } catch (SocketException | SocketTimeoutException e) {
+            // 연결되지 않았거나 응답이 늦다. 더 기다리지 않는다
         }
     }
 

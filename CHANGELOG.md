@@ -4,12 +4,23 @@
 
 ## [Unreleased]
 
-> 이전 버전 [0.1.1] 대비: WAS에 올려 쓰는 순서를 중심으로 설명을 다시 썼습니다. 앱의 동작은 바뀌지 않았습니다. 영향도: optional
+> 이전 버전 [0.1.1] 대비: WAS 이중화를 확인하는 기능이 추가되고, WAS에 올려 쓰는 설명을 다시 썼습니다. 기존 API와 설정은 바뀌지 않았습니다. 영향도: optional
+
+### Added
+
+- **인스턴스 이름 지정**: `chaos.instance-name`으로 서버마다 이름을 정할 수 있습니다. 비우면 호스트 이름을 씁니다. — 관련 파일: `env/InstanceName.java`
+- **응답한 서버 이름 표시**: 화면 위쪽과 `/api/system/info`에 이름이 나오고, 이름을 정했다면 모든 응답에 `X-Chaos-Instance` 헤더가 붙습니다. — 관련 파일: `platform/AccessFilter.java`, `static/app.js`
+- **세션 유지 확인**: "이중화" 화면과 `/api/web/session`에서 세션에 값을 저장하고, 다른 서버가 응답해도 남아 있는지 확인합니다. 세션이 없는 경우와, 세션은 복제됐지만 값이 사라진 경우를 구분합니다. — 관련 파일: `controller/SessionController.java`, `static/ha.js`
 
 ### Changed
 
+- **war에 세션 복제 설정 추가**: war에 `distributable`을 넣은 `web.xml`이 들어갑니다. Tomcat에 클러스터를 설정했을 때만 세션이 복제되고, 그 밖의 동작은 같습니다. — 관련 파일: `src/main/webapp/WEB-INF/web.xml`
 - **WAS 배포 설명 보강**: 서버 버전 확인, 버전별 war 빌드, 서버로 옮기기, 첫 테스트, war와 설정 바꾸기, WAS에 등록된 DataSource 점검을 추가하고, 모든 빌드 설명에 Gradle과 Maven 명령을 나란히 적었습니다. — 관련 파일: `README.md`, `docs/DEPLOY.md`
 - **WAS에서도 그대로 쓰는 사용법 예시**: 주소와 토큰을 한 번 정하면 모든 명령이 내 PC와 WAS에서 똑같이 동작합니다. 이전에는 토큰을 쓰는 환경에서 호출 보내기와 연쇄 호출 예시가 401로 끝났습니다. — 관련 파일: `docs/USAGE.md`
+
+### Fixed
+
+- **앱을 내릴 때 남을 수 있던 요청**: WAS 스레드 고갈을 실행한 채 앱을 내리면, 붙잡혀 있던 요청이 응답을 마치기 전에 앱이 내려갈 수 있었습니다. 이제 응답이 끝날 때까지 최대 2초 기다립니다. — 관련 파일: `service/ThreadScenarios.java`
 
 ## [0.1.1] - 2026-12-23
 

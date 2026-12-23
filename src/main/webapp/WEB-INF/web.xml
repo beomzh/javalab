@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 외장 WAS가 세션을 다른 서버로 복제하려면 distributable이 필요하다. Tomcat 10 이상도 이 버전을 읽는다. -->
+<web-app xmlns="http://xmlns.jcp.org/xml/ns/javaee" version="3.1">
+    <distributable/>
+</web-app>

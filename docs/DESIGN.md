@@ -361,6 +361,7 @@ Kafka, MQ, SMTP는 우선 TCP로 확인하고, 필요하면 `conn/Prober`에 종
 | POST | `/api/hook/{channel}/replay/{id}` | 받은 요청을 등록된 대상으로 다시 전송 |
 | DELETE | `/api/hook/{channel}` | 기록과 규칙 삭제 |
 | ANY | `/api/web/echo` | 보낸 내용을 그대로 반환. 프록시가 헤더를 바꾸는지 확인 |
+| GET, POST, DELETE | `/api/web/session` | 세션 유지 확인. 세션을 잃어도 GET은 새로 만들지 않음 |
 
 ```json
 {

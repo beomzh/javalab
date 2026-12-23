@@ -10,6 +10,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -133,22 +140,18 @@ class FaultScenarioTest {
 
     @Test
     void limitsConcurrentDelays() throws Exception {
-        Thread slow = new Thread(() -> {
-            try {
-                get("/api/web/delay?seconds=3");
-            } catch (IOException e) {
-                // 결과는 보지 않는다
+        // 자리는 하나다. 어느 요청이 먼저 들어가는지는 정해져 있지 않으므로 하나만 거절되는지 본다
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Integer> delay = () -> get("/api/web/delay?seconds=3").status;
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> response : pool.invokeAll(Arrays.asList(delay, delay))) {
+                statuses.add(response.get());
             }
-        });
-        slow.start();
-        int status = 200;
-        for (int i = 0; i < 20 && status == 200; i++) {
-            Thread.sleep(100);
-            // 0초는 자리를 차지하지 않으므로 1초로 확인한다
-            status = get("/api/web/delay?seconds=1").status;
+            assertThat(statuses).containsExactlyInAnyOrder(200, 503);
+        } finally {
+            pool.shutdownNow();
         }
-        slow.join();
-        assertThat(status).isEqualTo(503);
         assertThat(get("/api/web/delay?seconds=0").status).isEqualTo(200);
     }
 

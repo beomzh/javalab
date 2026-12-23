@@ -14,6 +14,7 @@ import java.util.Map;
 @ConfigurationProperties("chaos")
 public class ChaosProperties {
 
+    private String instanceName;
     private String home;
     private String token;
     private int unlockMinutes = 30;
@@ -75,6 +76,14 @@ public class ChaosProperties {
         public void setAddress(String address) {
             this.address = address;
         }
+    }
+
+    public String getInstanceName() {
+        return instanceName;
+    }
+
+    public void setInstanceName(String instanceName) {
+        this.instanceName = instanceName;
     }
 
     /** 이 앱이 파일을 만드는 유일한 곳. */

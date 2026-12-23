@@ -1,6 +1,7 @@
 package com.example.javalab.platform;
 
 import com.example.javalab.controller.ApiResponse;
+import com.example.javalab.env.InstanceName;
 import com.example.javalab.guard.Caller;
 import com.example.javalab.guard.ChaosException;
 import com.example.javalab.guard.OutboundGuard;
@@ -26,17 +27,22 @@ class AccessFilter extends OncePerRequestFilter {
     private final WebAccess access;
     private final OutboundGuard outbound;
     private final JsonCodec json;
+    private final InstanceName instance;
 
-    AccessFilter(WebAccess access, OutboundGuard outbound, JsonCodec json) {
+    AccessFilter(WebAccess access, OutboundGuard outbound, JsonCodec json, InstanceName instance) {
         this.access = access;
         this.outbound = outbound;
         this.json = json;
+        this.instance = instance;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         response.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+        if (instance.publicValue() != null) {
+            response.setHeader(InstanceName.HEADER, instance.publicValue());
+        }
         try {
             String path = request.getRequestURI().substring(request.getContextPath().length());
             access.check(request.getMethod(), path, request::getHeader);
