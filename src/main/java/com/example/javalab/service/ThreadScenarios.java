@@ -4,6 +4,7 @@ import com.example.javalab.guard.ChaosException;
 import com.example.javalab.guard.Limits;
 import com.example.javalab.guard.Scenario;
 import com.example.javalab.guard.SelfAddress;
+import com.example.javalab.job.ControlServer;
 import com.example.javalab.job.Job;
 import com.example.javalab.job.ScenarioRunner;
 import org.springframework.stereotype.Service;
@@ -48,20 +49,30 @@ public class ThreadScenarios {
 
     private final ScenarioRunner runner;
     private final Limits limits;
+    private final ControlServer control;
     private volatile Hold hold;
 
-    public ThreadScenarios(ScenarioRunner runner, Limits limits) {
+    public ThreadScenarios(ScenarioRunner runner, Limits limits, ControlServer control) {
         this.runner = runner;
         this.limits = limits;
+        this.control = control;
     }
 
-    /** 자기 자신에게 요청을 보내 WAS 스레드를 실제로 차지한다. */
-    public Job starve(SelfAddress self, int count, int seconds) {
+    /** 자기 자신에게 요청을 보내 WAS 스레드를 실제로 차지한다. controlPort를 주면 그 포트로 제어 화면을 먼저 연다. */
+    public Job starve(SelfAddress self, int count, int seconds, Integer controlPort) {
         Limits.require("count", count, limits.get(Limits.Key.STARVE_REQUESTS));
         Limits.require("seconds", seconds, limits.get(Limits.Key.DELAY_SECONDS));
+        if (controlPort != null) {
+            // macOS에서는 WAS와 같은 포트도 열려서 서비스 요청을 가로챈다
+            if (controlPort == self.getPort()) {
+                throw new ChaosException(400, "BAD_REQUEST", "제어 포트는 WAS가 쓰는 포트와 달라야 합니다: " + controlPort);
+            }
+            control.open(controlPort);
+        }
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("count", count);
         params.put("seconds", seconds);
+        params.put("controlPort", control.port() > 0 ? control.port() : null);
         return runner.start(Scenario.THREAD_STARVE, params, seconds + 10, job -> occupy(job, self, count, seconds));
     }
 

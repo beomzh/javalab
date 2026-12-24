@@ -86,12 +86,15 @@ X
   [[ $(call POST other/api/jvm/gc) == *PREFLIGHT_BLOCKED* ]] || fail "공용 JVM에서 강제 GC가 실행됨"
   [[ $(call POST 'other/api/jvm/heap/exhaust?maxMb=1') == *PREFLIGHT_BLOCKED* ]] || fail "공용 JVM에서 힙 고갈이 실행됨"
   for path in 'jvm/heap/leak?maxMb=20&intervalMs=0' 'jvm/direct?maxMb=16' 'thread/deadlock' 'thread/create?count=20' \
-      'jvm/metaspace?maxClasses=100' 'io/disk/fill?sizeMb=1' 'thread/starve?count=5&seconds=50'; do
+      'jvm/metaspace?maxClasses=100' 'io/disk/fill?sizeMb=1' 'thread/starve?count=5&seconds=50&controlPort=19090'; do
     body=$(call POST "javalab/api/$path")
     [[ $body == *'"state":"RUNNING"'* || $path == *disk* && $body == *PREFLIGHT_BLOCKED* ]] || fail "시작되지 않음: $path $body"
   done
   sleep 1
   [[ $(call GET javalab/api/jobs) == *'"occupied":5'* ]] || fail "컨텍스트 경로가 있을 때 WAS 스레드를 차지하지 못함"
+
+  [[ $(docker exec "$name" curl -s http://127.0.0.1:19090/status) == *thread-starve-* ]] || fail "정한 제어 포트가 열리지 않음"
+  ! docker exec "$name" curl -s -o /dev/null http://127.0.0.1:9090/ || fail "바꾸기 전 제어 포트가 남아 있음"
 
   # 부하를 켜 둔 채로 내려도 스레드와 제어 포트가 남지 않아야 한다
   [[ $(call POST 'javalab/api/cpu/spike?threads=1&seconds=60') == *'"state":"RUNNING"'* ]] || fail "CPU 부하가 시작되지 않음"
@@ -104,6 +107,7 @@ X
     docker exec "$name" test -d webapps/javalab || break; sleep 1
   done
   [[ $(info javalab) != *'"success":true'* ]] || fail "내려가지 않음"
+  ! docker exec "$name" curl -s -o /dev/null http://127.0.0.1:19090/ || fail "내린 뒤에도 제어 포트가 남아 있음"
   [[ $(info other) == *'"success":true'* ]] || fail "내린 뒤 옆 앱이 응답하지 않음"
   # 복사하는 도중에 Tomcat이 읽지 않게 이름을 바꿔 넣는다
   docker exec "$name" sh -c 'cp /opt/other/other.war webapps/javalab.tmp && mv webapps/javalab.tmp webapps/javalab.war'

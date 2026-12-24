@@ -19,7 +19,7 @@
     heap: '힙이 가득 차는 동안 GC가 잦아지고 다른 요청도 실패할 수 있습니다. OutOfMemoryError가 나면 메모리를 바로 놓지만, 그 뒤에는 앱을 재시작하는 것이 안전합니다.',
     direct: '네트워크처럼 Direct 메모리를 쓰는 기능이 실패할 수 있습니다. 중지하면 GC 뒤에 풀립니다.',
     metaspace: '새 클래스를 읽는 기능이 실패할 수 있습니다. 끝난 뒤에는 앱을 재시작하는 것이 안전합니다.',
-    'thread-starve': '이 WAS의 모든 요청이 멈추고 이 화면도 응답하지 않습니다. 정한 시간이 지나면 풀리고, 더 일찍 멈추려면 제어 화면을 쓰세요.',
+    'thread-starve': '이 WAS의 모든 요청이 멈추고 이 화면도 응답하지 않습니다. 정한 시간이 지나면 풀리고, 더 일찍 멈추려면 제어 화면을 쓰세요. 제어 화면 포트: ',
     'thread-create': '스레드를 더 만들 수 없게 될 수 있습니다. 중지하면 모두 정리됩니다.',
     deadlock: '전용 스레드 두 개가 멈춥니다. 앱의 다른 기능에는 영향이 없고 중지하면 풀립니다.',
     'deadlock-synchronized': '전용 스레드 두 개가 영원히 멈춥니다. 중지할 수 없고 앱을 재시작해야 풀립니다.',
@@ -32,7 +32,7 @@
     download: { path: function (v) { return 'api/web/download?sizeMb=' + v; }, max: 'payloadMb', min: 1 }
   };
   var forms = Array.prototype.slice.call(document.querySelectorAll('form[data-scenario]'));
-  var checks = {}, guardrails = {}, dumpText = '';
+  var checks = {}, guardrails = {}, dumpText = '', portEdited = false;
 
   Lab.outcome = function (job) {
     var result = job.result;
@@ -88,14 +88,18 @@
       event.preventDefault();
       var id = scenario(form), query = new URLSearchParams(new FormData(form));
       var title = checks[id] ? checks[id].title : '';
-      (EFFECTS[id] ? ask(title + ' 테스트를 실행할까요?', EFFECTS[id]) : Promise.resolve(true)).then(function (yes) {
+      var effect = EFFECTS[id] + (id === 'thread-starve' ? form.controlPort.value : '');
+      (EFFECTS[id] ? ask(title + ' 테스트를 실행할까요?', effect) : Promise.resolve(true)).then(function (yes) {
         if (!yes) return;
+        if (form.controlPort) { Lab.useControlPort(form.controlPort.value); }
         act(call('POST', form.dataset.path + '?' + query, null, 15000)).then(function (result) {
           if (form.id === 'gc') collected(result);
+          if (form.id === 'starve' && result) portEdited = false;
         });
       });
     };
   });
+  $('starve').controlPort.oninput = function () { portEdited = true; };
   $('deadlock').type.onchange = Lab.refresh;
   $('heap-clear').onclick = function () { act(call('POST', 'api/jvm/heap/clear', null, 15000)).then(collected); };
   $('disk-clean').onclick = function () {
@@ -154,6 +158,7 @@
   var before = Lab.onRefresh;
   Lab.onRefresh = function (jobs, info) {
     guardrails = info.guardrails;
+    if (!portEdited) $('starve').controlPort.value = info.control.port || '';
     if (Lab.view !== 'fault') return before ? before(jobs, info) : null;
     webFields();
     return call('GET', 'api/system/preflight').then(function (list) {

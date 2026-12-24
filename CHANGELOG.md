@@ -11,6 +11,10 @@
 - **안전 모드 제거**: 이전에는 `chaos` 프로필로 실행해야 위험한 테스트를 쓸 수 있었고, 이제는 언제나 쓸 수 있습니다. 프로필을 적어 두었다면 그대로 두어도 문제없습니다. `/api/system/info`의 `chaos`, 제어 포트 `/status`의 `mode`, 오류 코드 `CHAOS_DISABLED`는 없어졌습니다. — 관련 파일: `guard/ChaosGate.java`
 - **접속 제한이 기본으로 꺼짐**: 이전에는 연결 점검과 호출 보내기가 `chaos.outbound.allowed-hosts`와 `targets`에 적은 곳에만 됐습니다. 이제 `allowed-hosts`를 비워 두면 어디든 접속하고, 적으면 이전처럼 제한합니다. 클라우드 메타데이터 주소는 항상 막습니다. — 관련 파일: `guard/OutboundGuard.java`
 
+### Added
+
+- **WAS 스레드 고갈에서 제어 포트 지정**: 이전에는 9090을 다른 프로그램이 쓰고 있으면 이 테스트가 막혔고, 바꾸려면 설정 파일이 필요했습니다. 이제 화면이나 `controlPort`로 포트를 정하면 그 포트로 제어 화면이 열립니다. — 관련 파일: `job/ControlServer.java`, `service/ThreadScenarios.java`
+
 ### Changed
 
 - **Metaspace 테스트를 한도 없이도 실행**: 이전에는 `MaxMetaspaceSize`가 없으면 막았습니다. 이제 주의만 보여주고 정한 클래스 수까지 늘립니다. Tomcat 10.1, Java 21에서 10만 개에 1GB쯤 늘었습니다. — 관련 파일: `guard/Preflight.java`

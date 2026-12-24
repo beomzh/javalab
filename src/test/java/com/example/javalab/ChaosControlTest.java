@@ -1,5 +1,7 @@
 package com.example.javalab;
 
+import com.example.javalab.guard.ChaosProperties;
+import com.example.javalab.guard.Preflight;
 import com.example.javalab.job.ControlServer;
 import com.example.javalab.job.Job;
 import com.example.javalab.job.JobRegistry;
@@ -14,10 +16,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** 워커를 하나로 줄여, 워커가 모두 막힌 상황에서도 제어 포트로 멈출 수 있는지 본다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -47,6 +52,8 @@ class ChaosControlTest {
     ControlServer control;
     @Autowired
     JobRegistry jobs;
+    @Autowired
+    Preflight preflight;
 
     @AfterEach
     void stop() {
@@ -111,6 +118,53 @@ class ChaosControlTest {
     void runsHighRiskWithoutAnySetting() throws IOException {
         assertThat(call("POST", port(), "/api/thread/deadlock").body).contains("\"state\":\"RUNNING\"");
         assertThat(call("GET", port(), "/api/system/preflight").body).contains("\"status\":\"READY\"");
+    }
+
+    @Test
+    void movesControlPortWhenStarvingWas() throws Exception {
+        int before = control.port();
+        try (ServerSocket used = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            assertThat(starve(used.getLocalPort()).body).contains("CONTROL_PORT_FAILED");
+        }
+        assertThat(starve(port()).body).contains("BAD_REQUEST");
+        assertThat(starve(0).body).contains("LIMIT_EXCEEDED");
+        // 열지 못하면 쓰던 포트가 그대로 남는다
+        assertThat(control.port()).isEqualTo(before);
+        assertThat(call("GET", before, "/status").status).isEqualTo(200);
+        assertThat(jobs.running()).isEmpty();
+
+        int chosen = freePort();
+        assertThat(starve(chosen).body).contains("\"controlPort\":" + chosen);
+        assertThat(call("GET", chosen, "/status").body).contains("thread-starve-");
+        assertThat(call("POST", chosen, "/stop-all").body).contains("\"restartRequired\":false");
+        assertThat(jobs.running()).isEmpty();
+        assertThatThrownBy(() -> call("GET", before, "/status")).isInstanceOf(IOException.class);
+        assertThat(call("GET", port(), "/api/system/info").body).contains("\"available\":true,\"port\":" + chosen);
+    }
+
+    @Test
+    void opensControlPortLaterWhenItWasTakenAtStart() throws Exception {
+        ChaosProperties properties = new ChaosProperties();
+        properties.getControl().setPort(control.port());
+        ControlServer late = new ControlServer(properties, null, jobs, null, preflight);
+        try {
+            assertThat(late.snapshot()).containsEntry("available", false);
+            late.open(freePort());
+            assertThat(late.snapshot()).containsEntry("available", true).containsEntry("problem", null);
+            assertThat(Http.call("GET", late.port(), "/").status).isEqualTo(200);
+        } finally {
+            late.destroy();
+        }
+    }
+
+    private Http starve(int controlPort) throws IOException {
+        return call("POST", port(), "/api/thread/starve?count=3&seconds=30&controlPort=" + controlPort);
+    }
+
+    private static int freePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return socket.getLocalPort();
+        }
     }
 
     private static long burningThreads() {

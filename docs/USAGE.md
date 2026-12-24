@@ -151,7 +151,7 @@ api POST api/reset
 | **데드락** | "중지할 수 있음" 권장. "재시작해야 풀림"은 `synchronized` 데드락 | APM의 데드락 탐지 |
 | **스레드 덤프** | "덤프 뜨기"를 누르면 데드락이 맨 위에 표시됨. 파일로 저장 가능 | 어느 줄에서 멈췄는지 |
 
-WAS 스레드 고갈을 시작하면 **이 화면도 멈춥니다.** 정한 시간이 지나면 풀리고, 더 일찍 멈추려면 제어 화면(9090)을 쓰세요.
+WAS 스레드 고갈을 시작하면 **이 화면도 멈춥니다.** 정한 시간이 지나면 풀리고, 더 일찍 멈추려면 제어 화면을 쓰세요. 제어 화면은 "제어 포트" 칸에 적은 포트로 열리고, 처음 값은 9090입니다. 다른 프로그램이 그 포트를 쓰고 있으면 비어 있는 번호로 바꿔 적으세요. 앱을 재시작하면 원래 값으로 돌아갑니다.
 
 ```bash
 api POST "api/cpu/spike?threads=1&seconds=5"
@@ -164,6 +164,7 @@ api POST api/reset
 
 ```bash
 api POST "api/thread/starve?count=250&seconds=5"
+# 제어 포트를 바꾸려면: api POST "api/thread/starve?count=250&seconds=5&controlPort=19090"
 sleep 8
 ```
 
@@ -459,6 +460,7 @@ chaos:
 | 코드 | 뜻과 해결 |
 |---|---|
 | `PREFLIGHT_BLOCKED` | 이 환경에서는 위험해서 막았습니다. 메시지에 이유와 해결 방법이 나옵니다 |
+| `CONTROL_PORT_FAILED` | 정한 제어 포트를 열지 못했습니다. 비어 있는 다른 포트를 쓰세요 |
 | `ALREADY_RUNNING` | 같은 테스트가 실행 중입니다. 먼저 멈추세요 |
 | `LIMIT_EXCEEDED` | 상한을 넘는 값입니다. 메시지에 범위가 나옵니다 |
 | `TARGET_NOT_ALLOWED` | 허용하지 않은 주소입니다. 설정에 `allowed-hosts`를 적었다면 거기에 추가하세요. 클라우드 메타데이터 같은 특수 주소는 항상 막습니다 |

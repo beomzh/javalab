@@ -65,7 +65,14 @@ public class Preflight {
 
     public Result check(Scenario scenario) {
         ChaosException denial = gate.denial(scenario);
-        return denial != null ? blocked(denial.getMessage()) : environment(scenario);
+        if (denial != null) {
+            return blocked(denial.getMessage());
+        }
+        if (scenario == Scenario.THREAD_STARVE && !controlAvailable) {
+            // 시작할 때 포트를 정하면 되므로 막지 않는다
+            return limited("제어 포트가 열려 있지 않습니다. 시작할 때 비어 있는 제어 포트를 정하세요");
+        }
+        return environment(scenario);
     }
 
     private Result environment(Scenario scenario) {
@@ -85,7 +92,7 @@ public class Preflight {
                     ? limited("DisableExplicitGC가 켜져 있어 GC 요청이 무시됩니다") : Result.OK;
         }
         if (scenario == Scenario.THREAD_STARVE && !controlAvailable) {
-            return blocked("제어 포트가 열려 있지 않아 WAS 스레드가 막히면 중지할 수 없습니다");
+            return blocked("제어 포트가 열려 있지 않아 WAS 스레드가 막히면 중지할 수 없습니다. controlPort로 비어 있는 포트를 정하세요");
         }
         if (scenario == Scenario.THREAD_CREATE && runtime.pidsLimit() == null) {
             return limited("프로세스 수 제한이 없는 환경이라 서버 전체에 영향을 줄 수 있습니다. 상한까지만 만듭니다");

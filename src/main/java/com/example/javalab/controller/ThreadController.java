@@ -24,8 +24,9 @@ public class ThreadController {
 
     @PostMapping("/starve")
     public Map<String, Object> starve(@RequestAttribute(SelfAddress.ATTRIBUTE) SelfAddress self,
-                                      @RequestParam("count") int count, @RequestParam("seconds") int seconds) {
-        return ApiResponse.ok(threads.starve(self, count, seconds).snapshot());
+                                      @RequestParam("count") int count, @RequestParam("seconds") int seconds,
+                                      @RequestParam(name = "controlPort", required = false) Integer controlPort) {
+        return ApiResponse.ok(threads.starve(self, count, seconds, controlPort).snapshot());
     }
 
     @GetMapping("/hold")

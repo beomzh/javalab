@@ -4,6 +4,7 @@ import com.example.javalab.guard.AccessPolicy;
 import com.example.javalab.guard.Caller;
 import com.example.javalab.guard.ChaosException;
 import com.example.javalab.guard.ChaosProperties;
+import com.example.javalab.guard.Limits;
 import com.example.javalab.guard.Preflight;
 import com.example.javalab.util.JsonCodec;
 import com.example.javalab.util.WorkerThreads;
@@ -41,53 +42,81 @@ public class ControlServer implements DisposableBean {
     private final JobRegistry jobs;
     private final JsonCodec json;
     private final AccessPolicy policy;
-    private final HttpServer server;
     private final ExecutorService executor;
     private final WorkerThreads workers = new WorkerThreads("chaos-control");
-    private final String problem;
+    private final Preflight preflight;
+    private final String address;
+    private volatile HttpServer server;
+    private volatile String problem;
+    private boolean closed;
 
     public ControlServer(ChaosProperties properties, ScenarioRunner runner, JobRegistry jobs,
                          JsonCodec json, Preflight preflight) {
         this.runner = runner;
         this.jobs = jobs;
         this.json = json;
-        String address = properties.getControl().getAddress();
-        int port = properties.getControl().getPort();
+        this.preflight = preflight;
+        this.address = properties.getControl().getAddress();
         this.policy = new AccessPolicy(AccessPolicy.isExposed(address));
 
-        HttpServer created = null;
-        String failure = null;
-        try {
-            created = HttpServer.create(new InetSocketAddress(address, port), 0);
-        } catch (IOException | RuntimeException e) {
-            failure = "제어 포트 " + address + ":" + port + "를 열지 못했습니다: " + e.getMessage();
-        }
-        this.server = created;
-        this.problem = failure;
-        if (created == null) {
-            this.executor = null;
-            log.warn("{}. WAS 스레드가 막히면 중지할 수 없습니다", failure);
-            return;
-        }
         ThreadPoolExecutor pool = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), workers);
         // 스레드를 더 만들 수 없는 상황에서도 중지할 수 있게 미리 만들어 둔다
         pool.prestartAllCoreThreads();
         this.executor = pool;
+        try {
+            listen(properties.getControl().getPort());
+        } catch (IOException | RuntimeException e) {
+            problem = failure(properties.getControl().getPort(), e);
+            log.warn("{}. WAS 스레드가 막히면 중지할 수 없습니다", problem);
+        }
+    }
+
+    /** 실행 중에 제어 포트를 정하거나 바꾼다. 새 포트를 열지 못하면 쓰던 포트를 그대로 둔다. */
+    public synchronized void open(int port) {
+        Limits.require("controlPort", port, 65_535);
+        if (closed) {
+            throw new ChaosException(503, "SHUTTING_DOWN", "앱이 종료되는 중입니다");
+        }
+        if (port == port()) {
+            return;
+        }
+        try {
+            listen(port);
+        } catch (IOException | RuntimeException e) {
+            log.warn("제어 포트를 {}로 바꾸지 못했습니다", port, e);
+            throw new ChaosException(409, "CONTROL_PORT_FAILED", failure(port, e) + ". 비어 있는 다른 포트를 쓰세요");
+        }
+    }
+
+    private void listen(int port) throws IOException {
+        HttpServer created = HttpServer.create(new InetSocketAddress(address, port), 0);
         created.setExecutor(executor);
         created.createContext("/", this::handle);
         created.start();
+        HttpServer previous = server;
+        server = created;
+        problem = null;
         preflight.setControlAvailable(true);
         log.info("제어 포트: http://{}:{}", address, port());
+        if (previous != null) {
+            previous.stop(0);
+        }
+    }
+
+    private String failure(int port, Exception cause) {
+        return "제어 포트 " + address + ":" + port + "를 열지 못했습니다: " + cause.getMessage();
     }
 
     public int port() {
-        return server == null ? -1 : server.getAddress().getPort();
+        HttpServer current = server;
+        return current == null ? -1 : current.getAddress().getPort();
     }
 
     public Map<String, Object> snapshot() {
+        int port = port();
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("available", server != null);
-        result.put("port", server == null ? null : port());
+        result.put("available", port > 0);
+        result.put("port", port > 0 ? port : null);
         result.put("problem", problem);
         return result;
     }
@@ -174,10 +203,11 @@ public class ControlServer implements DisposableBean {
     }
 
     @Override
-    public void destroy() {
+    public synchronized void destroy() {
+        closed = true;
         if (server != null) {
             server.stop(0);
-            workers.stop(executor);
         }
+        workers.stop(executor);
     }
 }

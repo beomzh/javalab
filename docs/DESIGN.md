@@ -155,7 +155,7 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 | 컨테이너 메모리 | 8u372, 11.0.16 미만에서 cgroup v2 | LIMITED. JVM이 컨테이너 한도를 인식하지 못할 수 있음 |
 | 디스크 채우기 | 남은 공간이 예약분 미만 | BLOCKED |
 | 영향 범위가 JVM인 시나리오 | 외장 WAS이고 `chaos.exclusive-jvm=false` | BLOCKED (4-6) |
-| 스레드 고갈 | 제어 포트를 열지 못함 | BLOCKED. 중지할 수단이 없음 |
+| 스레드 고갈 | 제어 포트를 열지 못함 | LIMITED. 시작할 때 비어 있는 포트를 정해야 함. 정하지 않으면 거부 |
 
 ### 4-3. 실행 형태별 차이
 
@@ -234,7 +234,7 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 DB 비밀번호는 `javalab.yml`에 두고 WAS 계정만 읽게 한다. WAS에 같은 이름의 시스템 속성이 이미 있으면 그쪽이 우선하므로, 실제 적용된 프로필을 화면에 표시한다. 다른 WAS는 각자의 앱별 설정 방법을 따른다.
 
 - 파일과 로그는 WAS의 실행 위치가 아니라 `chaos.home` 아래에만 만든다.
-- 제어 포트 9090이 이미 쓰이고 있으면 앱은 뜨되 경고하고, 제어 포트가 있어야 멈출 수 있는 시나리오만 막는다. 포트는 `chaos.control.port`로 바꾼다.
+- 제어 포트 9090이 이미 쓰이고 있으면 앱은 뜨되 경고하고, WAS 스레드 고갈은 시작할 때 비어 있는 포트를 정해야 한다. 기본값은 `chaos.control.port`로 바꾼다.
 
 ## 5. 연결 테스트 (`/api/conn/*`)
 
@@ -422,7 +422,7 @@ OOM이 나면 Job 스레드에서 잡아 기록하고 붙잡은 메모리를 바
 | 경로 | 파라미터 | 위험 | 구현 메모 |
 |---|---|---|---|
 | `POST /cpu/spike` | `threads, seconds` | 중간 | 중지 신호를 주기적으로 확인 |
-| `POST /thread/starve` | `count, seconds` | 높음 | 자기 자신에게 `count`번 요청을 보내 워커를 실제로 점유 |
+| `POST /thread/starve` | `count, seconds, controlPort(선택)` | 높음 | 자기 자신에게 `count`번 요청을 보내 워커를 실제로 점유 |
 | `POST /thread/deadlock` | `type, minutes` | 높음 | 아래 참고 |
 | `POST /thread/create` | `count, minutes` | 높음 | 대기 상태의 데몬 스레드 생성, 일괄 종료 가능 |
 | `GET /thread/dump` | | 낮음 | 스레드 덤프와 데드락 탐지 결과 |
@@ -475,7 +475,7 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 {"success": false, "error": {"code": "LIMIT_EXCEEDED", "message": "seconds는 최대 300입니다"}, "requestId": "..."}
 ```
 
-오류 코드: `HOST_NOT_ALLOWED`(403), `CLIENT_HEADER_REQUIRED`(403), `AUDIT_FAILED`(500), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
+오류 코드: `HOST_NOT_ALLOWED`(403), `CLIENT_HEADER_REQUIRED`(403), `AUDIT_FAILED`(500), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `CONTROL_PORT_FAILED`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
 
 ## 9. 안전장치
 

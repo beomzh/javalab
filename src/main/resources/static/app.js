@@ -63,7 +63,7 @@
 
     var warnings = [];
     if (data.runtime.sharedJvm) warnings.push('다른 앱과 JVM을 함께 쓰도록 설정돼 있어 JVM 전체에 영향을 주는 테스트는 차단됩니다.');
-    if (!data.control.available) warnings.push(data.control.problem + '. 화면이 멈추면 중지할 수 없습니다.');
+    if (!data.control.available) warnings.push(data.control.problem + '. "장애" 화면의 WAS 스레드 고갈에서 다른 포트를 정할 수 있습니다.');
     show('warning', warnings.join(' '));
 
     var max = data.guardrails;
@@ -144,7 +144,9 @@
     });
     window.Lab.view = view;
   }
-  window.Lab = { $: $, call: call, act: act, text: text, time: time, mb: mb, cells: cells, empty: empty, show: show, refresh: refresh };
+  // WAS가 막힌 뒤에는 서버에 물어볼 수 없으므로 안내에 쓸 포트를 미리 바꿔 둔다
+  function useControlPort(port) { controlPort = port; }
+  window.Lab = { useControlPort: useControlPort, $: $, call: call, act: act, text: text, time: time, mb: mb, cells: cells, empty: empty, show: show, refresh: refresh };
   window.addEventListener('hashchange', function () { route(); window.scrollTo(0, 0); refresh(); });
   route();
 
