@@ -10,6 +10,7 @@ import com.example.javalab.guard.Scenario;
 import com.example.javalab.job.Job;
 import com.example.javalab.job.ScenarioRunner;
 import com.example.javalab.util.Stats;
+import com.example.javalab.util.WorkerThreads;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 
@@ -46,6 +47,7 @@ public class ConnectionService implements DisposableBean {
     private final Map<String, Target> targets = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<String, Map<String, Object>> last = new ConcurrentHashMap<>();
     private final ThreadPoolExecutor executor;
+    private final WorkerThreads workers = new WorkerThreads("chaos-probe");
 
     public ConnectionService(ChaosProperties properties, Prober prober, OutboundGuard guard, AuditLog audit,
                              ScenarioRunner runner, Limits limits) {
@@ -67,11 +69,7 @@ public class ConnectionService implements DisposableBean {
             }
         }
 
-        this.executor = new ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
-            Thread thread = new Thread(task, "chaos-probe");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.executor = new ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), workers);
         executor.allowCoreThreadTimeOut(true);
     }
 
@@ -305,8 +303,7 @@ public class ConnectionService implements DisposableBean {
     }
 
     @Override
-    public void destroy() throws InterruptedException {
-        executor.shutdownNow();
-        executor.awaitTermination(3, TimeUnit.SECONDS);
+    public void destroy() {
+        workers.stop(executor);
     }
 }

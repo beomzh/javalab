@@ -5,6 +5,7 @@ import com.example.javalab.guard.ChaosException;
 import com.example.javalab.guard.ChaosProperties;
 import com.example.javalab.guard.Limits;
 import com.example.javalab.guard.OutboundGuard;
+import com.example.javalab.util.WorkerThreads;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -59,6 +60,7 @@ public class CallClient implements DisposableBean {
     private final PoolingHttpClientConnectionManager pool;
     private final CloseableHttpClient client;
     private final ScheduledThreadPoolExecutor watchdog;
+    private final WorkerThreads workers = new WorkerThreads("chaos-call-watchdog");
 
     public CallClient(OutboundGuard guard, Limits limits, ChaosProperties properties) {
         this.guard = guard;
@@ -78,11 +80,7 @@ public class CallClient implements DisposableBean {
                 .disableContentCompression()
                 .setUserAgent("javalab")
                 .build();
-        this.watchdog = new ScheduledThreadPoolExecutor(1, task -> {
-            Thread thread = new Thread(task, "chaos-call-watchdog");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.watchdog = new ScheduledThreadPoolExecutor(1, workers);
         watchdog.setRemoveOnCancelPolicy(true);
     }
 
@@ -348,7 +346,7 @@ public class CallClient implements DisposableBean {
 
     @Override
     public void destroy() throws IOException {
-        watchdog.shutdownNow();
         client.close();
+        workers.stop(watchdog);
     }
 }

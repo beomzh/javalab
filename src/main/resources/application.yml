@@ -51,8 +51,8 @@ chaos:
   #   cpu-threads: 4
   #   cpu-seconds: 60
   outbound:
-    # 연결 점검과 호출을 허용할 곳. 예: api.example.com, 10.0.0.5:5432, *.internal.example.com
-    # 아래 targets에 적은 주소는 자동으로 허용된다.
+    # 비우면 어디든 접속한다. 적으면 그곳과 아래 targets에만 접속한다.
+    # 예: api.example.com, 10.0.0.5:5432, *.internal.example.com
     allowed-hosts: []
     # 호출 커넥션 풀 크기. 작게 두면 상대가 느릴 때 풀이 고갈되는 상황을 재현할 수 있다.
     pool-size: 10

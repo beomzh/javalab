@@ -21,7 +21,7 @@
 java -Xmx256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m \
   -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=. \
   -jar build/libs/javalab-boot3-java17.jar \
-  --spring.profiles.active=chaos --server.tomcat.threads.max=20
+  --server.tomcat.threads.max=20
 ```
 
 다른 터미널에서 아래를 한 번 실행합니다. 이후 명령은 모두 이 터미널에서 이어서 실행합니다.
@@ -255,7 +255,7 @@ jcmd $PID VM.classloader_stats | awk '{ print $NF }' | sort | uniq -c | sort -rn
 chaos reset
 ```
 
-`-XX:MaxMetaspaceSize`가 없으면 `OutOfMemoryError` 대신 서버 메모리를 계속 씁니다. 그래서 이 앱은 옵션이 없으면 이 테스트를 막습니다.
+`-XX:MaxMetaspaceSize`가 없으면 `OutOfMemoryError` 대신 서버 메모리를 계속 씁니다. 이 테스트는 정한 클래스 수에서 멈추며, 기본값인 10만 개면 1GB쯤 씁니다. 오류까지 보려면 옵션을 넣으세요.
 
 ## 6. Direct 메모리
 

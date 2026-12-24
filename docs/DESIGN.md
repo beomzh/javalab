@@ -32,7 +32,7 @@ JVM, WAS, 네트워크, OS 리소스 장애를 버튼이나 REST 호출로 안�
             ▼                        │
  ┌───────────────────────┐           │
  │ 안전장치                │           │
- │ 모드 → 사전점검         │           │
+ │ 사전점검                │           │
  │ → 상한 → 이력 기록      │           │
  └──────────┬────────────┘           │
             ▼                        ▼
@@ -147,7 +147,7 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 
 | 시나리오 | 확인 | 결과 |
 |---|---|---|
-| Metaspace OOM | `MaxMetaspaceSize` 미설정 | BLOCKED. 한도가 없으면 OOM 대신 호스트 메모리를 소진함 |
+| Metaspace OOM | `MaxMetaspaceSize` 미설정 | LIMITED. OOM 없이 클래스 상한까지만 늘어남(10만 개에 1GB쯤) |
 | Direct Memory OOM | 한도가 컨테이너 여유 메모리보다 큼 | LIMITED. Java OOM보다 OOMKill이 먼저 올 수 있음 |
 | 강제 GC, Direct 해제 | `DisableExplicitGC` 켜짐 | LIMITED. `System.gc()`가 무시됨 |
 | Heap OOM | `ExitOnOutOfMemoryError` 켜짐 | LIMITED. 앱이 종료됨을 경고 |
@@ -175,15 +175,14 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 
 | 프로필 | 역할 |
 |---|---|
-| (없음) | H2 + 안전 모드. 설치 없이 바로 실행 |
+| (없음) | H2. 설치 없이 바로 실행하고 모든 기능을 쓸 수 있음 |
 | `mysql`, `mariadb`, `postgres`, `oracle`, `mongo` | 기본 DB 지정 |
-| `chaos` | 위험 기능 허용. DB 프로필과 조합: `oracle,chaos` |
 
 **DB는 빌드할 때 정하지 않는다.** 모든 드라이버를 war에 넣고 실행할 때 고른다. 여러 DB를 동시에 등록할 수 있고, 프로필은 그중 기본값만 정한다. DB가 바뀌어도 다시 빌드하거나 배포하지 않는다.
 
 - 드라이버 버전은 Boot 세대를 따른다. 예를 들어 MongoDB 드라이버는 `boot2` 4.6.1, `boot3` 5.5.2, `boot4` 5.13.0이다. 최신 드라이버는 오래된 DB 서버를 지원하지 않을 수 있으므로 드라이버 버전만 따로 덮어쓸 수 있게 한다.
 - MongoDB 드라이버가 있으면 Spring Boot가 `localhost:27017` 접속을 자동으로 시도한다. 이 자동 설정을 끄고 등록된 대상에만 접속한다.
-- H2는 `application.yml` 기본값으로 둔다. `h2`를 기본 프로필로만 지정하면 `chaos`를 켜는 순간 H2 설정이 빠지기 때문이다.
+- H2는 `application.yml` 기본값으로 둔다. `h2`를 기본 프로필로만 지정하면 다른 프로필을 켜는 순간 H2 설정이 빠지기 때문이다.
 - 접속 정보는 외부 설정 파일이나 환경 변수로 받고 저장소에는 넣지 않는다. 공용 WAS에서는 4-6의 방법을 쓴다.
 
 ### 4-5. Docker Compose
@@ -221,17 +220,16 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 - **방치 경고:** 배포 후 24시간이 지나면 화면과 로그에 "내리지 않은 테스트 앱"이라고 알린다. 스스로 내리지는 않는다.
 - **정리 확인:** war를 내리기 전에 `/api/reset`으로 남은 파일, 커넥션, 스레드가 없는지 확인한다.
 
-**설정은 이 앱에만 적용되게 한다.** `CATALINA_OPTS`에 `-Dspring.profiles.active`를 넣으면 같은 WAS의 다른 Spring 앱까지 바뀌고 재시작도 필요하다. Tomcat에서는 이 앱의 컨텍스트 파일을 쓴다.
+**war 하나만 넣어도 모든 기능이 된다.** 0.4.0까지는 `chaos` 프로필이 있어야 위험한 테스트를 쓸 수 있었다. 설정이 필요할 때는 이 앱에만 적용되게 한다. `CATALINA_OPTS`에 `-Dspring.profiles.active`를 넣으면 같은 WAS의 다른 Spring 앱까지 바뀌고 재시작도 필요하다. Tomcat에서는 이 앱의 컨텍스트 파일을 쓴다.
 
 ```xml
 <!-- conf/Catalina/localhost/javalab.xml -->
 <Context docBase="/opt/javalab/javalab.war">
-  <Parameter name="spring.profiles.active" value="chaos"/>
   <Parameter name="spring.config.additional-location" value="file:/opt/javalab/javalab.yml"/>
 </Context>
 ```
 
-war는 `webapps`가 아닌 `/opt/javalab`에 둔다. 이 XML 파일을 넣으면 배포되고 지우면 내려가므로, 잠깐씩 띄우고 내릴 때 war와 설정 파일은 그대로 남는다.
+이때 war는 `webapps`가 아닌 `/opt/javalab`에 둔다. 이 XML 파일을 넣으면 배포되고 지우면 내려가므로, 잠깐씩 띄우고 내릴 때 war와 설정 파일은 그대로 남는다.
 
 DB 비밀번호는 `javalab.yml`에 두고 WAS 계정만 읽게 한다. WAS에 같은 이름의 시스템 속성이 이미 있으면 그쪽이 우선하므로, 실제 적용된 프로필을 화면에 표시한다. 다른 WAS는 각자의 앱별 설정 방법을 따른다.
 
@@ -320,7 +318,7 @@ Kafka, MQ, SMTP는 우선 TCP로 확인하고, 필요하면 `conn/Prober`에 종
 | `DB_NOT_FOUND` | DB 이름이 틀리거나 그 DB에 권한이 없음 | 이름 오타, Oracle 서비스 이름, 권한 누락 |
 | `POOL_TIMEOUT` | 풀에서 대여 실패 | 커넥션 누수, 풀 크기 부족 |
 | `UNEXPECTED_STATUS` | 기대한 상태 코드가 아님 | 상대 앱 오류, 인증 필요 |
-| `NOT_ALLOWED` | 허용 목록에 없는 주소 | `chaos.outbound.allowed-hosts` 설정 |
+| `NOT_ALLOWED` | 허용 목록을 적었는데 거기 없는 주소, 또는 메타데이터 주소 | `chaos.outbound.allowed-hosts` 설정 |
 | `NOT_FOUND` | JNDI 이름이나 DataSource가 없음 | WAS 리소스 설정 |
 
 ## 6. 호출 주고받기
@@ -403,7 +401,7 @@ Connection Timeout은 문서용 예약 IP `192.0.2.1`로 재현한다. 네트워
 
 ## 7. 장애 시나리오 상세
 
-위험도가 **높음**이면 `chaos` 프로필에서만 실행된다.
+위험도가 **높음**이면 화면에서 실행하기 전에 한 번 더 묻는다.
 
 ### 7-1. JVM (`/api/jvm/*`)
 
@@ -477,7 +475,7 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 {"success": false, "error": {"code": "LIMIT_EXCEEDED", "message": "seconds는 최대 300입니다"}, "requestId": "..."}
 ```
 
-오류 코드: `HOST_NOT_ALLOWED`(403), `CLIENT_HEADER_REQUIRED`(403), `AUDIT_FAILED`(500), `CHAOS_DISABLED`(403), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
+오류 코드: `HOST_NOT_ALLOWED`(403), `CLIENT_HEADER_REQUIRED`(403), `AUDIT_FAILED`(500), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
 
 ## 9. 안전장치
 
@@ -485,7 +483,7 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 
 - jar 실행은 8080과 9090 모두 기본으로 `127.0.0.1`에만 연다.
 - **인증은 두지 않는다.** 내부망의 테스트 서버에 잠깐 띄우는 용도라, 0.2.0까지 있던 토큰을 없앴다. 주소를 아는 사람은 누구나 조회하고 장애를 낼 수 있으므로, 접속 범위는 Tomcat의 IP 제한이나 방화벽으로 정한다.
-- 주소를 `127.0.0.1` 밖으로 열거나 외장 WAS에 배포하면 외부에 열린 환경으로 보고, 호출할 수 있는 주소와 받는 채널을 더 좁힌다.
+- 주소를 `127.0.0.1` 밖으로 열거나 외장 WAS에 배포하면 외부에 열린 환경으로 보고, 미리 만든 채널로만 호출을 받는다.
 - 이 PC에서만 쓰는 로컬에서는 `Host`가 localhost일 때만 받는다. 외부 도메인을 127.0.0.1로 돌려 브라우저의 출처 검사를 피하는 공격(DNS rebinding)을 막는다.
 - 공용 WAS에서도 제어 포트는 `127.0.0.1`에만 열고 SSH 터널로 접속한다.
 - 잠깐 쓰는 용도라 사용자별 계정은 두지 않는다. IP와 `X-Operator`로 기록을 남긴다.
@@ -495,10 +493,10 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 
 ### 9-2. 외부 호출 제한
 
-이 앱은 서버에서 임의 주소를 호출할 수 있으므로 그대로 두면 내부망 침투 통로가 된다.
+이 앱은 서버에서 임의 주소를 호출할 수 있어, 접속할 수 있는 사람에게는 내부망으로 가는 통로가 된다. 설정 없이 쓰는 편의를 택해 기본은 제한하지 않는다(0.4.0까지는 제한했다). 여러 사람이 접속하는 망이면 아래 목록을 적거나 접속할 IP를 제한한다.
 
-- 자기 자신, 설정에 등록된 대상, `chaos.outbound.allowed-hosts`에 있는 주소만 호출한다.
-- `127.0.0.1`에만 연 환경에서는 localhost의 다른 포트도 허용한다. 쓰는 사람이 이미 직접 접속할 수 있는 곳이다. 외부에 연 환경과 외장 WAS에서는 자기 포트만 허용한다.
+- `chaos.outbound.allowed-hosts`를 적으면 자기 자신, 설정에 등록된 대상, 목록에 있는 주소만 호출한다.
+- 목록을 적었어도 `127.0.0.1`에만 연 환경에서는 localhost의 다른 포트도 허용한다. 쓰는 사람이 이미 직접 접속할 수 있는 곳이다. 외부에 연 환경과 외장 WAS에서는 자기 포트만 허용한다.
 - 화면에서 대상을 추가할 때도 같은 허용 목록을 적용한다.
 - 클라우드 메타데이터 주소(`169.254.169.254` 등 링크 로컬)는 항상 막는다.
 - DNS 해석 후의 IP로 검사하고 그 IP로 접속한다. 리다이렉트를 따라갈 때도 매번 다시 검사한다.
@@ -535,7 +533,7 @@ HTML과 순수 JS만 쓰고 외부 CDN은 쓰지 않는다. 폐쇄망에서도 �
 
 | 영역 | 내용 |
 |---|---|
-| 상단 고정 | 모드(안전/장애 테스트 가능), 공용 WAS 여부, Java, Boot, 패키징, 프로필, **전체 중지** |
+| 상단 고정 | 공용 WAS 여부, Java, Boot, 패키징, 프로필, **전체 중지** |
 | 상태 | 힙, Non-Heap, 스레드, DB 풀, 실행 중인 Job (2초 간격 조회) |
 | 연결 | 대상 목록, 전체 점검, 단계별 결과 |
 | 호출 | 보내기 양식, 받은 요청 목록, 응답 규칙 편집 |
@@ -590,9 +588,9 @@ javalab/
 반드시 통과해야 할 항목:
 
 - 워커 스레드가 모두 점유된 상태에서 `:9090`으로 중지된다.
-- 안전 모드에서 위험도 높음 API가 모두 403이다.
+- 외장 Tomcat에 war만 넣어도 모든 시나리오가 실행된다.
 - 주 DB가 꺼져 있어도 앱이 뜨고 연결 점검이 실패 단계를 알려준다.
-- 허용 목록에 없는 주소와 메타데이터 주소 호출이 거부된다.
+- 메타데이터 주소는 항상, 목록을 적었을 때는 목록에 없는 주소도 호출이 거부된다.
 - war를 재배포해도 이전 스레드와 9090 포트가 남지 않는다.
 - `chaos.exclusive-jvm=false`인 외장 WAS에서는 JVM 범위 시나리오가 모두 차단된다.
 - 컨텍스트 파일의 프로필과 설정이 이 앱에만 적용된다.

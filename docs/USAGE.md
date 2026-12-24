@@ -28,7 +28,7 @@
 Maven이면 `./mvnw clean package`로 빌드하고, 아래의 `build/libs`를 `target`으로 바꿉니다.
 
 ```bash
-java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
+java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar
 ```
 
 http://localhost:8080 (WAS는 위의 주소)을 열면 화면이 여섯 개 있습니다.
@@ -46,7 +46,7 @@ http://localhost:8080 (WAS는 위의 주소)을 열면 화면이 여섯 개 있�
 
 1. 홈에서 **호출하기**를 누릅니다. 응답한 서버, 걸린 시간, 받은 응답이 나옵니다.
 2. 장애를 낼 거라면 "장애" 화면에서 **내 이름**을 적어 둡니다. 누가 실행했는지 이력에 남습니다. 비워 두어도 됩니다.
-3. 위험한 테스트는 시작하기 전에 영향과 복구 방법을 보여주고 한 번 더 묻습니다. 화면 위쪽에 "안전 모드"가 나오면 `chaos` 프로필 없이 실행한 것이라 위험한 테스트를 쓸 수 없습니다.
+3. 위험한 테스트는 시작하기 전에 영향과 복구 방법을 보여주고 한 번 더 묻습니다.
 
 **홈에서 보이는 것**
 
@@ -115,7 +115,7 @@ api GET api/system/preflight
 |---|---|---|
 | **힙 메모리** | 누수: 간격 `100`ms로 천천히. 즉시 고갈: 간격 `0`. 최대(MB)를 `-Xmx`보다 크게 하면 `OutOfMemoryError`까지 감 | 메모리 알림, GC 로그, 자동 힙 덤프 |
 | **Direct 메모리** | 최대(MB)를 `-XX:MaxDirectMemorySize`보다 크게 | 힙 밖의 메모리도 감시되는지 |
-| **Metaspace** | `-XX:MaxMetaspaceSize`를 설정하고 실행해야 함 | Metaspace 알림 |
+| **Metaspace** | `-XX:MaxMetaspaceSize`가 없으면 오류 없이 메모리만 늘어남(10만 개에 1GB쯤) | Metaspace 알림 |
 | **스택 오버플로** | 깊이 `0`이면 오류가 날 때까지 | 오류 로그 수집 |
 | **강제 GC** | 바로 실행 | 실행 전후 힙 사용량 |
 
@@ -228,7 +228,7 @@ head -c 1000 /dev/zero | curl -sS -X POST -H "X-Chaos-Client: curl" \
 | TLS 인증서 | 호스트, 포트 | 인증서 만료일과 신뢰 여부 |
 | DNS | 호스트 | 이름이 어떤 IP로 풀리는지 |
 
-앱이 뜬 PC나 서버에서 접속하므로, 확인하려는 서버에 올려야 의미가 있습니다. **WAS에서는 [설정](#11-설정)의 `allowed-hosts`에 적은 곳만** 추가할 수 있습니다. 아래 예의 `localhost:5432`도 적어야 합니다.
+앱이 뜬 PC나 서버에서 접속하므로, 확인하려는 서버에 올려야 의미가 있습니다.
 
 ```bash
 api POST api/conn/targets '{"id":"my-app","type":"HTTP","url":"'$BASE'/"}'
@@ -254,7 +254,7 @@ api DELETE api/conn/targets/my-db
 | DB 이름이 틀림 (또는 권한 없음) | `DB_NOT_FOUND` | DB 이름, Oracle은 서비스 이름, 그 DB에 대한 권한 |
 | TLS 실패 | `TLS_FAILED` | 인증서 만료, 사설 인증서, TLS 포트가 맞는지 |
 | 응답 시간 초과 | `READ_TIMEOUT` | 접속은 됨. 상대 서버가 느리거나 멈춤 |
-| 허용되지 않은 주소 | `NOT_ALLOWED` | [설정](#11-설정)의 `allowed-hosts`에 추가 |
+| 허용되지 않은 주소 | `NOT_ALLOWED` | [설정](#11-설정)의 `allowed-hosts`를 적었다면 거기에 추가. 클라우드 메타데이터 주소는 항상 막힘 |
 
 MongoDB는 없는 DB 이름으로도 접속되므로, "컬렉션이 없습니다"가 나오면 이름을 다시 확인하세요.
 
@@ -273,7 +273,7 @@ MongoDB는 없는 DB 이름으로도 접속되므로, "컬렉션이 없습니다
 | PUT, PATCH | 수정 |
 | DELETE | 삭제 |
 
-다른 시스템을 부를 때의 메서드와 주소는 그쪽 API 문서를 따릅니다. 메서드가 틀리면 보통 405가 나옵니다. WAS에서는 설정의 `allowed-hosts`에 적은 곳만 부를 수 있습니다.
+다른 시스템을 부를 때의 메서드와 주소는 그쪽 API 문서를 따릅니다. 메서드가 틀리면 보통 405가 나옵니다.
 
 ```bash
 api PUT api/hook/slow/rule '{"sequence":[{"status":200,"delayMs":3000}]}'
@@ -343,7 +343,7 @@ api DELETE api/hook/pay
 | 응답 도중 끊김 | `TRUNCATE` | 잘린 데이터를 정상으로 처리하지 않는지 |
 | HTTP가 아닌 응답 | `GARBAGE` | 해석 오류를 처리하는지 |
 
-`port`를 정하지 않으면 빈 포트를 고르고, 결과의 `port`로 알려줍니다. WAS에서 "호출 보내기"로 부르려면 포트를 정하고 `localhost:18999`를 `allowed-hosts`에 적으세요.
+`port`를 정하지 않으면 빈 포트를 고르고, 결과의 `port`로 알려줍니다.
 
 ```bash
 api POST "api/call/fault-server?mode=RESET&port=18999&minutes=1"
@@ -427,7 +427,7 @@ api GET api/audit
 
 ## 11. 설정
 
-WAS에서는 `/opt/javalab/javalab.yml`에 적고 [앱을 다시 올립니다](DEPLOY.md#6-war나-설정-바꾸기). 내 PC에서는 `javalab.yml`을 만들고 `--spring.config.additional-location=file:./javalab.yml`을 붙여 실행합니다. 비밀번호가 들어가므로 저장소에 올리지 마세요. 이 저장소에서는 `.gitignore`에 들어 있습니다.
+**설정 파일은 없어도 됩니다.** 이름이나 자주 쓰는 DB를 정해 두고 싶을 때만 만듭니다. WAS에서는 [설정 파일을 연결](DEPLOY.md#설정-파일-쓰기-선택)합니다. 내 PC에서는 `javalab.yml`을 만들고 `--spring.config.additional-location=file:./javalab.yml`을 붙여 실행합니다. 비밀번호가 들어가므로 저장소에 올리지 마세요. 이 저장소에서는 `.gitignore`에 들어 있습니다.
 
 ```yaml
 chaos:
@@ -442,7 +442,7 @@ chaos:
     - { id: was-ds, type: JDBC, jndi-name: "java:comp/env/jdbc/orders" }
     - { id: pay-api, type: HTTP, url: "https://pay.example.com/health", expect-status: 200 }
   outbound:
-    # 점검과 호출을 허용할 곳. targets에 적은 주소는 자동으로 허용된다
+    # 접속할 곳을 제한하고 싶을 때만 적는다. 적으면 여기와 targets에만 접속한다
     allowed-hosts: ["api.example.com", "10.0.0.5:8080", "*.internal.example.com"]
   limits:
     # 한 번에 채울 수 있는 디스크(MB). 다른 상한은 상태 화면의 "1회 실행 상한"에 있다
@@ -458,10 +458,9 @@ chaos:
 
 | 코드 | 뜻과 해결 |
 |---|---|
-| `CHAOS_DISABLED` | 안전 모드입니다. 내 PC에서는 `--spring.profiles.active=chaos`로 실행하고, WAS에서는 컨텍스트 파일의 `spring.profiles.active`를 확인하세요 |
 | `PREFLIGHT_BLOCKED` | 이 환경에서는 위험해서 막았습니다. 메시지에 이유와 해결 방법이 나옵니다 |
 | `ALREADY_RUNNING` | 같은 테스트가 실행 중입니다. 먼저 멈추세요 |
 | `LIMIT_EXCEEDED` | 상한을 넘는 값입니다. 메시지에 범위가 나옵니다 |
-| `TARGET_NOT_ALLOWED` | 허용하지 않은 주소입니다. `chaos.outbound.allowed-hosts`에 추가하세요 |
+| `TARGET_NOT_ALLOWED` | 허용하지 않은 주소입니다. 설정에 `allowed-hosts`를 적었다면 거기에 추가하세요. 클라우드 메타데이터 같은 특수 주소는 항상 막습니다 |
 | `CLIENT_HEADER_REQUIRED` | 값을 바꾸는 요청에 `X-Chaos-Client` 헤더가 없습니다. 값은 아무거나 됩니다 |
 | `HOST_NOT_ALLOWED` | 내 PC에서만 쓰는 설정인데 다른 주소로 접속했습니다. `localhost`로 접속하세요 |

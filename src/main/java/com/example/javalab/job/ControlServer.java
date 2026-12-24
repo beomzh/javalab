@@ -3,10 +3,10 @@ package com.example.javalab.job;
 import com.example.javalab.guard.AccessPolicy;
 import com.example.javalab.guard.Caller;
 import com.example.javalab.guard.ChaosException;
-import com.example.javalab.guard.ChaosGate;
 import com.example.javalab.guard.ChaosProperties;
 import com.example.javalab.guard.Preflight;
 import com.example.javalab.util.JsonCodec;
+import com.example.javalab.util.WorkerThreads;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
@@ -39,18 +39,17 @@ public class ControlServer implements DisposableBean {
 
     private final ScenarioRunner runner;
     private final JobRegistry jobs;
-    private final ChaosGate gate;
     private final JsonCodec json;
     private final AccessPolicy policy;
     private final HttpServer server;
     private final ExecutorService executor;
+    private final WorkerThreads workers = new WorkerThreads("chaos-control");
     private final String problem;
 
     public ControlServer(ChaosProperties properties, ScenarioRunner runner, JobRegistry jobs,
-                         ChaosGate gate, JsonCodec json, Preflight preflight) {
+                         JsonCodec json, Preflight preflight) {
         this.runner = runner;
         this.jobs = jobs;
-        this.gate = gate;
         this.json = json;
         String address = properties.getControl().getAddress();
         int port = properties.getControl().getPort();
@@ -70,11 +69,7 @@ public class ControlServer implements DisposableBean {
             log.warn("{}. WAS 스레드가 막히면 중지할 수 없습니다", failure);
             return;
         }
-        ThreadPoolExecutor pool = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
-            Thread thread = new Thread(task, "chaos-control");
-            thread.setDaemon(true);
-            return thread;
-        });
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), workers);
         // 스레드를 더 만들 수 없는 상황에서도 중지할 수 있게 미리 만들어 둔다
         pool.prestartAllCoreThreads();
         this.executor = pool;
@@ -130,7 +125,7 @@ public class ControlServer implements DisposableBean {
         for (Job job : jobs.running()) {
             running.add(job.snapshot());
         }
-        Map<String, Object> data = new LinkedHashMap<>(gate.snapshot());
+        Map<String, Object> data = new LinkedHashMap<>();
         data.put("running", running);
         return success(data);
     }
@@ -182,7 +177,7 @@ public class ControlServer implements DisposableBean {
     public void destroy() {
         if (server != null) {
             server.stop(0);
-            executor.shutdownNow();
+            workers.stop(executor);
         }
     }
 }

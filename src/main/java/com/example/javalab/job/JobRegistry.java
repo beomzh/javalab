@@ -1,6 +1,7 @@
 package com.example.javalab.job;
 
 import com.example.javalab.guard.ChaosException;
+import com.example.javalab.util.WorkerThreads;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -27,15 +28,12 @@ public class JobRegistry implements DisposableBean {
     private static final long STOP_WAIT_MILLIS = 3000;
 
     private final Map<String, Job> jobs = new LinkedHashMap<>();
+    private final WorkerThreads workers = new WorkerThreads("chaos-timer");
     private final ScheduledThreadPoolExecutor timer;
     private boolean closed;
 
     public JobRegistry() {
-        timer = new ScheduledThreadPoolExecutor(1, task -> {
-            Thread thread = new Thread(task, "chaos-timer");
-            thread.setDaemon(true);
-            return thread;
-        });
+        timer = new ScheduledThreadPoolExecutor(1, workers);
         timer.setRemoveOnCancelPolicy(true);
     }
 
@@ -150,6 +148,6 @@ public class JobRegistry implements DisposableBean {
             closed = true;
         }
         stop(running());
-        timer.shutdownNow();
+        workers.stop(timer);
     }
 }

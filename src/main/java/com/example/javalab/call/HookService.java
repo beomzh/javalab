@@ -9,6 +9,7 @@ import com.example.javalab.guard.DelayLimiter;
 import com.example.javalab.guard.Limits;
 import com.example.javalab.guard.WebAccess;
 import com.example.javalab.util.JsonCodec;
+import com.example.javalab.util.WorkerThreads;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -81,6 +82,7 @@ public class HookService implements DisposableBean {
     private final boolean exposed;
     private final DelayLimiter delays;
     private final ScheduledThreadPoolExecutor callbacks;
+    private final WorkerThreads workers = new WorkerThreads("chaos-callback");
 
     public HookService(CallService calls, ConnectionService connections, AuditLog audit, JsonCodec json,
                        Limits limits, WebAccess access, DelayLimiter delays) {
@@ -91,11 +93,7 @@ public class HookService implements DisposableBean {
         this.limits = limits;
         this.exposed = access.isExposed();
         this.delays = delays;
-        this.callbacks = new ScheduledThreadPoolExecutor(2, task -> {
-            Thread thread = new Thread(task, "chaos-callback");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.callbacks = new ScheduledThreadPoolExecutor(2, workers);
     }
 
     public Reply receive(String name, String method, String path, String query, Map<String, String> headers,
@@ -350,8 +348,7 @@ public class HookService implements DisposableBean {
     }
 
     @Override
-    public void destroy() throws InterruptedException {
-        callbacks.shutdownNow();
-        callbacks.awaitTermination(3, TimeUnit.SECONDS);
+    public void destroy() {
+        workers.stop(callbacks);
     }
 }

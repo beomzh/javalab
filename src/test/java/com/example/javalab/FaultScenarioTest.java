@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** 자원을 실제로 고갈시키는 확인은 제한된 컨테이너에서 scripts/verify-fault.sh로 한다. 여기서는 작은 값만 쓴다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.profiles.active=chaos", "chaos.control.port=0", "chaos.limits.concurrent-delays=1",
+        "chaos.control.port=0", "chaos.limits.concurrent-delays=1",
         "chaos.limits.payload-mb=2", "chaos.home=${java.io.tmpdir}/javalab-test"})
 class FaultScenarioTest {
 

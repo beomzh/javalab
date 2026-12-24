@@ -11,7 +11,7 @@ verify() {
   docker create --name "$name" --memory 768m --cpus 2 --pids-limit 300 --tmpfs /data:size=200m \
     -p 127.0.0.1::8080 -p 127.0.0.1::9090 "eclipse-temurin:$java-jdk" \
     java -Xmx128m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m -jar /app.jar \
-    --spring.profiles.active=chaos --server.address=0.0.0.0 --chaos.control.address=0.0.0.0 --chaos.home=/data/lab \
+    --server.address=0.0.0.0 --chaos.control.address=0.0.0.0 --chaos.home=/data/lab \
     --server.tomcat.threads.max=20 --chaos.limits.disk-min-free-mb=100 >/dev/null
   docker cp -q "$jar" "$name:/app.jar"
   docker start "$name" >/dev/null

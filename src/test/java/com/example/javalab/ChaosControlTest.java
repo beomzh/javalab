@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** 워커를 하나로 줄여, 워커가 모두 막힌 상황에서도 제어 포트로 멈출 수 있는지 본다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.profiles.active=chaos", "server.tomcat.threads.max=1", "server.tomcat.threads.min-spare=1",
+        "server.tomcat.threads.max=1", "server.tomcat.threads.min-spare=1",
         "chaos.control.port=0",
         "chaos.home=${java.io.tmpdir}/javalab-test"})
 @Import(ChaosControlTest.Blocker.class)
@@ -108,8 +108,7 @@ class ChaosControlTest {
     }
 
     @Test
-    void runsHighRiskWithoutUnlocking() throws IOException {
-        assertThat(call("GET", port(), "/api/system/info").body).contains("\"mode\":\"ENABLED\"");
+    void runsHighRiskWithoutAnySetting() throws IOException {
         assertThat(call("POST", port(), "/api/thread/deadlock").body).contains("\"state\":\"RUNNING\"");
         assertThat(call("GET", port(), "/api/system/preflight").body).contains("\"status\":\"READY\"");
     }

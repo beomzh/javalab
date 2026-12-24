@@ -28,7 +28,7 @@ class SystemInfoTest {
         assertThat(response.status).isEqualTo(200);
         assertThat(response.header("X-Request-Id")).isEqualTo("abc-1");
         assertThat(response.body).contains("\"requestId\":\"abc-1\"", "\"pool\"", "\"sharedJvm\":false",
-                "\"mode\":\"SAFE\"", "\"version\":\"" + System.getProperty("java.version") + "\"");
+                "\"version\":\"" + System.getProperty("java.version") + "\"");
     }
 
     @Test
@@ -74,17 +74,6 @@ class SystemInfoTest {
         assertThat(activeSessions()).isEqualTo(before - 1);
         assertThat(session("POST", "/call", cookie, null).body).contains("\"state\":\"LOST\"", "\"reads\":1");
         assertThat(activeSessions()).isEqualTo(before);
-    }
-
-    @Test
-    void refusesHighRiskInSafeMode() throws IOException {
-        for (String path : new String[]{"/api/jvm/heap/exhaust?maxMb=1", "/api/jvm/heap/leak?maxMb=1",
-                "/api/jvm/metaspace?maxClasses=1", "/api/jvm/direct?maxMb=1", "/api/thread/starve?count=1&seconds=1",
-                "/api/thread/create?count=1", "/api/thread/deadlock", "/api/io/disk/fill?sizeMb=1"}) {
-            Http refused = Http.call("POST", environment.getRequiredProperty("local.server.port", Integer.class), path,
-                    "X-Chaos-Client", "test");
-            assertThat(refused.body).as(path).contains("CHAOS_DISABLED");
-        }
     }
 
     @Test

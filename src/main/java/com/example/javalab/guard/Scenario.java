@@ -7,7 +7,7 @@ import java.util.List;
 /** 장애 시나리오의 성격. 실행 가능 여부는 이 값으로 정해진다. */
 public final class Scenario {
 
-    /** HIGH는 chaos 프로필에서만 실행되고, 화면에서는 실행하기 전에 한 번 더 묻는다. */
+    /** HIGH는 화면에서 실행하기 전에 한 번 더 묻는다. */
     public enum Risk { LOW, MEDIUM, HIGH }
 
     /** 피해가 미치는 범위. JVM 범위는 chaos.exclusive-jvm을 false로 두면 차단된다. */

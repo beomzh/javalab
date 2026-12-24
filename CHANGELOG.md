@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+> 이전 버전 [0.4.0] 대비: war 파일 하나만 Tomcat에 넣어도 모든 기능이 됩니다. **로그인이 없으므로, 접속할 수 있는 누구나 장애를 내고 이 서버를 거쳐 다른 서버에 접속을 시도할 수 있습니다.** 영향도: optional
+
+### Breaking
+
+- **안전 모드 제거**: 이전에는 `chaos` 프로필로 실행해야 위험한 테스트를 쓸 수 있었고, 이제는 언제나 쓸 수 있습니다. 프로필을 적어 두었다면 그대로 두어도 문제없습니다. `/api/system/info`의 `chaos`, 제어 포트 `/status`의 `mode`, 오류 코드 `CHAOS_DISABLED`는 없어졌습니다. — 관련 파일: `guard/ChaosGate.java`
+- **접속 제한이 기본으로 꺼짐**: 이전에는 연결 점검과 호출 보내기가 `chaos.outbound.allowed-hosts`와 `targets`에 적은 곳에만 됐습니다. 이제 `allowed-hosts`를 비워 두면 어디든 접속하고, 적으면 이전처럼 제한합니다. 클라우드 메타데이터 주소는 항상 막습니다. — 관련 파일: `guard/OutboundGuard.java`
+
+### Changed
+
+- **Metaspace 테스트를 한도 없이도 실행**: 이전에는 `MaxMetaspaceSize`가 없으면 막았습니다. 이제 주의만 보여주고 정한 클래스 수까지 늘립니다. Tomcat 10.1, Java 21에서 10만 개에 1GB쯤 늘었습니다. — 관련 파일: `guard/Preflight.java`
+- **배포 안내를 짧게 정리**: `webapps`에 war를 넣는 방법을 기본으로 하고, 설정 파일과 별도 Tomcat은 선택으로 옮겼습니다. — 관련 파일: `docs/DEPLOY.md`
+
+### Fixed
+
+- **앱을 내릴 때 드물게 남던 스레드 경고**: 백그라운드 스레드가 완전히 끝나기를 기다리지 않아 Tomcat 로그에 메모리 누수 경고가 나올 수 있었습니다. 이제 끝난 뒤에 내려갑니다. — 관련 파일: `util/WorkerThreads.java`
+
+### 업그레이드 시 확인
+
+- `targets`만 적고 `allowed-hosts`는 비워 두었다면 이제 다른 곳에도 접속됩니다. 계속 제한하려면 `allowed-hosts`에 주소를 하나 이상 적으세요.
+
 ## [0.4.0] - 2026-12-24
 
 > 이전 버전 [0.3.0] 대비: 잠금 해제 없이 바로 장애를 낼 수 있고, 예시를 골라 호출해 볼 수 있습니다. **외장 WAS에서 JVM 전체를 멈출 수 있는 테스트도 이제 기본으로 열립니다.** 영향도: optional

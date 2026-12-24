@@ -74,7 +74,8 @@ public class Preflight {
         }
         if (scenario == Scenario.METASPACE) {
             return VmOptions.metaspaceMax() == null
-                    ? blocked("MaxMetaspaceSize가 없습니다. 한도가 없으면 OOM 대신 서버 메모리를 다 쓰게 됩니다") : exitOnOom();
+                    ? limited("MaxMetaspaceSize가 없어 OutOfMemoryError는 나지 않고, 정한 클래스 수까지 서버 메모리를 씁니다. 10만 개면 1GB쯤입니다")
+                    : exitOnOom();
         }
         if (scenario == Scenario.DIRECT) {
             return direct();

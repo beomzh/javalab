@@ -45,9 +45,9 @@
    ./mvnw clean package -Pwar
    ```
 
-3. **서버로 옮겨 배포합니다.** 설정 파일과 컨텍스트 파일을 함께 만듭니다. war만 `webapps`에 넣어도 첫 화면과 세션 확인은 되지만, 위험한 테스트는 안전 모드라 쓸 수 없습니다. [WAS 배포 안내](docs/DEPLOY.md)를 순서대로 따라 하세요.
+3. **서버로 옮겨 배포합니다.** `javalab.war`라는 이름으로 Tomcat의 `webapps`에 넣으면 끝입니다. 설정 파일 없이 모든 기능이 됩니다. `http://<서버>:8080/javalab/`을 엽니다. 자세한 순서는 [WAS 배포 안내](docs/DEPLOY.md)에 있습니다.
 
-운영 중인 Tomcat에 바로 올리지 말고, 안내에 있는 대로 **테스트용 인스턴스를 따로 띄우는 것**을 권합니다.
+**멈춰도 되는 실험용 Tomcat에만 올리세요.** 메모리나 스레드를 고갈시키면 같은 Tomcat의 다른 앱도 함께 멈춥니다.
 
 ### 내 PC에서 바로 실행하기
 
@@ -60,7 +60,7 @@ Gradle:
 ```
 
 ```bash
-java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar --spring.profiles.active=chaos
+java -Xmx256m -XX:MaxMetaspaceSize=128m -jar build/libs/javalab-boot3-java17.jar
 ```
 
 Maven:
@@ -70,7 +70,7 @@ Maven:
 ```
 
 ```bash
-java -Xmx256m -XX:MaxMetaspaceSize=128m -jar target/javalab-boot3-java17.jar --spring.profiles.active=chaos
+java -Xmx256m -XX:MaxMetaspaceSize=128m -jar target/javalab-boot3-java17.jar
 ```
 
 http://localhost:8080 을 엽니다. 화면이 응답하지 않으면 별도 포트로 열리는 제어 화면(http://localhost:9090)에서 멈춥니다.
@@ -100,24 +100,22 @@ http://localhost:8080 을 엽니다. 화면이 응답하지 않으면 별도 포
 
 실행한 내용은 모두 이력에 남고, 언제든 한 번에 멈출 수 있습니다([멈추기](docs/USAGE.md#2-멈추기)).
 
-연결 대상은 화면에서 추가하거나 설정 파일에 적습니다. 화면에서 추가한 것은 재시작하면 사라집니다.
+연결 대상은 화면에서 바로 추가할 수 있습니다. 재시작하면 사라지므로, 계속 쓸 대상은 설정 파일에 적어 두세요.
 
 ```yaml
 chaos:
   targets:
     - { id: order-db, type: JDBC, vendor: postgres, host: db1, port: 5432, database: orders, username: app, password: "${ORDER_DB_PASSWORD}" }
-  outbound:
-    allowed-hosts: ["api.example.com", "10.0.0.5:8080"]
 ```
 
 ## 안전장치
 
-> **로그인이나 비밀번호가 없습니다.** 주소를 아는 사람은 누구나 조회하고 장애도 낼 수 있으니, 외부에서 접속되지 않는 테스트 서버에만 올리고 쓰고 나면 내리세요. [접속할 IP를 제한](docs/DEPLOY.md#접속할-수-있는-ip-제한하기)할 수도 있습니다.
+> **로그인이나 비밀번호가 없습니다.** 주소를 아는 사람은 누구나 장애를 내고, 이 서버를 거쳐 다른 서버에 접속을 시도할 수도 있으니, 외부에서 접속되지 않는 테스트 서버에만 올리고 쓰고 나면 내리세요. [접속할 IP를 제한](docs/DEPLOY.md#접속할-수-있는-ip-제한하기)할 수도 있습니다.
 
 - **접속 범위:** 내 PC에서 jar로 실행하면 그 PC에서만 접속됩니다.
-- **안전 모드:** 위험한 테스트는 `chaos` 프로필로 실행했을 때만 쓸 수 있고, 화면에서는 시작하기 전에 어떤 영향이 있는지 한 번 더 묻습니다.
+- **실행 전 확인:** 위험한 테스트는 화면에서 시작하기 전에 어떤 영향이 있는지 한 번 더 묻습니다. API로 부르면 묻지 않습니다.
 - **공용 WAS 보호 (기본은 꺼짐):** 다른 앱과 같은 WAS에 올린다면 `chaos.exclusive-jvm: false`로 JVM 전체에 영향을 주는 테스트를 막으세요. 켜지 않으면 다른 앱도 함께 멈출 수 있습니다. 외장 WAS에서는 이 설정과 관계없이 상한이 낮습니다.
-- **호출 제한:** 설정에 적은 주소에만 접속합니다. 이 PC에서만 쓸 때는 localhost의 다른 포트도 됩니다. 클라우드 메타데이터 주소는 항상 막습니다.
+- **접속 제한 (기본은 꺼짐):** `chaos.outbound.allowed-hosts`에 주소를 적으면 그곳과 `targets`에만 접속합니다. 비워 두면 어디든 접속합니다. 클라우드 메타데이터 주소는 항상 막습니다.
 - **받는 주소:** `/hook`은 외부 시스템이 부르므로 `X-Chaos-Client` 헤더가 없어도 됩니다. 외부에 연 환경에서는 응답 규칙을 저장한 채널만 받습니다.
 - **이력:** 누가 언제 무엇을 실행했는지 실행 전에 `{chaos.home}/logs/audit.log`에 남깁니다.
 

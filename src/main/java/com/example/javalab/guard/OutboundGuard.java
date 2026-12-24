@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 이 서버가 접속해도 되는 주소를 정한다. 연결 점검과 호출은 모두 여기서 받은 IP로 접속해야 한다.
+ * 이 서버가 접속해도 되는 주소를 정한다. allowed-hosts를 비워 두면 클라우드 메타데이터 같은 특수 주소만 막는다. 연결 점검과 호출은 모두 여기서 받은 IP로 접속해야 한다.
  * 이름만 검사하면 검사 뒤에 DNS 응답이 바뀌어 다른 곳으로 접속할 수 있다.
  */
 @Component
@@ -26,6 +26,8 @@ public class OutboundGuard {
     private final List<String> allowed = new ArrayList<>();
     private final Set<Integer> selfPorts = ConcurrentHashMap.newKeySet();
     private final boolean exposed;
+    /** allowed-hosts를 적었는지. 적었으면 그 목록과 등록된 대상에만 접속한다. */
+    private final boolean restricted;
 
     @Autowired
     public OutboundGuard(ChaosProperties properties, WebAccess access) {
@@ -38,6 +40,7 @@ public class OutboundGuard {
                 allowed.add(normalize(entry.trim()));
             }
         }
+        this.restricted = !allowed.isEmpty();
         // 설정 파일은 서버 관리자가 쓰는 것이므로 거기 적힌 대상은 허용한다
         for (Target target : targets) {
             if (target.endpointHost() != null) {
@@ -68,18 +71,25 @@ public class OutboundGuard {
     /** 접속해도 되는 IP만 돌려준다. port가 0이면 포트는 따지지 않는다. */
     public InetAddress[] resolve(String host, int port) throws UnknownHostException {
         String name = normalize(host);
-        boolean listed = isListed(name, port);
+        boolean listed = !restricted || isListed(name, port);
         // 허용되지 않은 이름은 DNS 조회도 하지 않는다
         if (!listed && !isLiteral(name)) {
             throw denied(host, port);
         }
         List<InetAddress> usable = new ArrayList<>();
+        boolean forbidden = false;
         for (InetAddress address : InetAddress.getAllByName(name)) {
-            if (!isForbidden(address) && (listed || isOwnLoopback(address, port))) {
+            if (isForbidden(address)) {
+                forbidden = true;
+            } else if (listed || isOwnLoopback(address, port)) {
                 usable.add(address);
             }
         }
         if (usable.isEmpty()) {
+            if (forbidden) {
+                throw new ChaosException(403, "TARGET_NOT_ALLOWED", "접속할 수 없는 특수 주소입니다: " + entry(host, port)
+                        + ". 클라우드 메타데이터 등이 있는 주소라 설정과 관계없이 막습니다");
+            }
             throw denied(host, port);
         }
         return usable.toArray(new InetAddress[0]);

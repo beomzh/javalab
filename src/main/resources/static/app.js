@@ -1,7 +1,6 @@
 (function () {
   'use strict';
 
-  var MODES = { SAFE: '안전 모드', ENABLED: '장애 테스트 가능' };
   var STATES = { RUNNING: '실행 중', COMPLETED: '완료', STOPPED: '중지됨', EXPIRED: '시간 만료', FAILED: '실패' };
   var EVENTS = { START: '시작', END: '끝남', STOP: '중지', STOP_ALL: '전체 중지', REJECTED: '거부됨', LOCK: '잠금', UNLOCK: '잠금 해제',
                  CONN_TEST: '연결 점검', TARGET_ADD: '대상 추가', TARGET_REMOVE: '대상 삭제', CALL: '호출',
@@ -58,9 +57,6 @@
   }
 
   function renderInfo(data) {
-    var mode = data.chaos.mode;
-    $('mode').className = 'mode ' + mode;
-    $('mode').textContent = MODES[mode];
     $('instance').textContent = data.runtime.instance;
     document.title = data.runtime.instance + ' - javalab';
     if (data.control.port) controlPort = data.control.port;
