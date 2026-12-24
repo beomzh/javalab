@@ -39,12 +39,10 @@ server:
 chaos:
   # 이중화한 서버를 구분하는 이름. 화면과 X-Chaos-Instance 응답 헤더에 나온다. 비우면 호스트 이름을 화면에만 쓴다
   # instance-name: WAS1
-  # 이 앱만 쓰는 JVM일 때만 true. 외장 WAS에서 JVM 전체에 영향을 주는 테스트를 연다.
-  exclusive-jvm: false
+  # 다른 앱과 같은 WAS에 올릴 때 false로 두면 JVM 전체에 영향을 주는 테스트를 막는다
+  exclusive-jvm: true
   # 이력 파일 등을 두는 곳. 비우면 임시 폴더 아래 javalab
   # home: /opt/javalab
-  # 잠금을 풀었을 때 다시 잠기기까지의 시간
-  unlock-minutes: 30
   control:
     address: 127.0.0.1
     port: 9090

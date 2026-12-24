@@ -16,7 +16,6 @@ public class ChaosProperties {
 
     private String instanceName;
     private String home;
-    private int unlockMinutes = 30;
     private final Control control = new Control();
     private final Outbound outbound = new Outbound();
     private final FaultServer faultServer = new FaultServer();
@@ -97,14 +96,6 @@ public class ChaosProperties {
 
     public void setHome(String home) {
         this.home = home;
-    }
-
-    public int getUnlockMinutes() {
-        return unlockMinutes;
-    }
-
-    public void setUnlockMinutes(int unlockMinutes) {
-        this.unlockMinutes = unlockMinutes;
     }
 
     public Control getControl() {

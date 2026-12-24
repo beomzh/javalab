@@ -12,8 +12,6 @@
     <h1>javalab</h1>
     <span id="instance" class="instance" title="이 화면에 응답한 서버"></span>
     <span id="mode" class="mode"></span>
-    <button id="unlock" type="button" hidden>잠금 해제</button>
-    <button id="lock" type="button" hidden>다시 잠그기</button>
     <span class="spacer"></span>
     <span id="running"></span>
     <button id="stop-all" type="button" class="stop">전체 중지</button>
@@ -96,7 +94,7 @@
   </div>
 
   <div id="view-fault" hidden>
-  <p class="hint">위험도가 높은 테스트는 chaos 프로필로 실행하고 위의 잠금을 풀어야 시작할 수 있습니다.</p>
+  <p class="hint">위험도가 높은 테스트는 chaos 프로필로 실행했을 때만 쓸 수 있고, 시작하기 전에 어떤 영향이 있는지 한 번 더 묻습니다.</p>
   <p><label>내 이름 <input id="operator" autocomplete="off" maxlength="40" placeholder="적으면 이력에 남습니다"></label></p>
   <section>
     <h2>메모리</h2>

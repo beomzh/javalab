@@ -3,7 +3,6 @@ package com.example.javalab;
 import com.example.javalab.job.Job;
 import com.example.javalab.job.JobRegistry;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,25 +30,9 @@ class FaultScenarioTest {
     @Autowired
     JobRegistry jobs;
 
-    @BeforeEach
-    void unlock() throws IOException {
-        assertThat(post("/api/chaos/unlock").status).isEqualTo(200);
-    }
-
     @AfterEach
     void stop() {
         jobs.stop(jobs.running());
-    }
-
-    @Test
-    void refusesHighRiskWhileLocked() throws IOException {
-        post("/api/chaos/lock");
-        for (String path : new String[]{"/api/jvm/heap/exhaust?maxMb=1", "/api/jvm/heap/leak?maxMb=1",
-                "/api/jvm/metaspace?maxClasses=1", "/api/jvm/direct?maxMb=1", "/api/thread/starve?count=1&seconds=1",
-                "/api/thread/create?count=1", "/api/thread/deadlock", "/api/io/disk/fill?sizeMb=1"}) {
-            assertThat(post(path).body).as(path).contains("CHAOS_LOCKED");
-        }
-        assertThat(jobs.running()).isEmpty();
     }
 
     @Test

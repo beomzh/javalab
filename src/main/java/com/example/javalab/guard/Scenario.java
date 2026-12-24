@@ -7,10 +7,10 @@ import java.util.List;
 /** 장애 시나리오의 성격. 실행 가능 여부는 이 값으로 정해진다. */
 public final class Scenario {
 
-    /** HIGH는 chaos 프로필에서 잠금을 풀어야 실행된다. */
+    /** HIGH는 chaos 프로필에서만 실행되고, 화면에서는 실행하기 전에 한 번 더 묻는다. */
     public enum Risk { LOW, MEDIUM, HIGH }
 
-    /** 피해가 미치는 범위. JVM 범위는 다른 앱과 JVM을 나눠 쓰면 차단된다. */
+    /** 피해가 미치는 범위. JVM 범위는 chaos.exclusive-jvm을 false로 두면 차단된다. */
     public enum Scope { APP, JVM, HOST, DATABASE }
 
     public static final Scenario CPU_SPIKE = new Scenario("cpu-spike", "CPU 부하", Risk.MEDIUM, Scope.HOST);

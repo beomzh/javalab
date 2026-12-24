@@ -15,7 +15,7 @@ verify() {
 
   mkdir "$dir/app" "$dir/context"
   cp "$war" "$dir/app/javalab.war"
-  printf 'chaos:\n  exclusive-jvm: true\n' >"$dir/app/javalab.yml"
+  printf 'chaos:\n  instance-name: LAB1\n' >"$dir/app/javalab.yml"
   # 실제 DB는 없지만 Tomcat 포트에 붙여 드라이버를 모두 올린다. 내릴 때 드라이버가 남지 않는지 보려는 것이다
   { echo '  targets:'
     for vendor in postgres mysql mariadb oracle; do
@@ -29,8 +29,8 @@ verify() {
   <Parameter name="spring.config.additional-location" value="file:/opt/javalab/javalab.yml"/>
 </Context>
 X
-  # 옆 앱: 설정은 모두 기본값. 제어 포트가 겹쳐도 떠야 하므로 일부러 바꾸지 않는다
-  echo '<Context docBase="/opt/other/other.war"/>' >"$dir/context/other.xml"
+  # 옆 앱: JVM을 함께 쓴다고 설정하고 나머지는 기본값. 제어 포트가 겹쳐도 떠야 하므로 일부러 바꾸지 않는다
+  echo '<Context docBase="/opt/other/other.war"><Parameter name="chaos.exclusive-jvm" value="false"/></Context>' >"$dir/context/other.xml"
   docker create --name "$name" --memory 1g -p 127.0.0.1::8080 "$image" >/dev/null
   docker cp -q "$dir/app" "$name:/opt/javalab"
   docker cp -q "$dir/app" "$name:/opt/other"
@@ -53,12 +53,13 @@ X
   }
   wait_for javalab '"deployment":"EXTERNAL_WAS"' || fail "앱이 뜨지 않음"
   [[ $body == *'"profiles":["chaos"]'* ]] || fail "컨텍스트 파일의 프로필이 적용되지 않음: $body"
-  [[ $body == *'"sharedJvm":false'* ]] || fail "추가 설정 파일이 적용되지 않음: $body"
+  [[ $body == *'"instance":"LAB1"'* ]] || fail "추가 설정 파일이 적용되지 않음: $body"
+  [[ $body == *'"sharedJvm":false'* && $body == *'"mode":"ENABLED"'* ]] || fail "설정하지 않았는데 장애 테스트가 막힘: $body"
   [[ $body == *'"contextPath":"/javalab"'* ]] || fail "컨텍스트 경로가 다름: $body"
   [[ $body == *'"available":true'* ]] || fail "제어 포트가 열리지 않음: $body"
   docker cp -q "$dir/context/other.xml" "$name:/usr/local/tomcat/conf/Catalina/localhost/other.xml"
   wait_for other '"deployment":"EXTERNAL_WAS"' || fail "옆 앱이 뜨지 않음"
-  [[ $body == *'"profiles":[]'* && $body == *'"sharedJvm":true'* ]] || fail "설정이 옆 앱에 샘: $body"
+  [[ $body == *'"profiles":[]'* && $body == *'"sharedJvm":true'* && $body != *LAB1* ]] || fail "설정이 옆 앱에 샘: $body"
   [[ $body == *'"available":false'* ]] || fail "제어 포트 충돌을 알리지 않음: $body"
   [ "$(code javalab/api/reset POST)" = 403 ] || fail "다른 사이트의 페이지에서 부를 수 있음"
   [[ $(info javalab) =~ \"addresses\":\[\"[0-9.]+\" && $(info javalab) =~ \"memoryUsed\":[0-9]+ && $(info javalab) =~ \"systemCpu\":[0-9] ]] || fail "서버 IP나 사용량이 나오지 않음"
@@ -80,10 +81,9 @@ X
   [[ $(call POST 'javalab/api/call/fault-server?mode=HANG&minutes=5') == *'"state":"RUNNING"'* ]] || fail "고장 서버가 시작되지 않음"
   [[ $(call POST 'javalab/api/conn/monitor?intervalSeconds=30&minutes=5') == *'"state":"RUNNING"'* ]] || fail "감시가 시작되지 않음"
 
-  # JVM을 나눠 쓰는 옆 앱에서는 JVM 전체에 영향을 주는 테스트가 막혀야 한다
+  # JVM을 함께 쓴다고 설정한 옆 앱에서는 JVM 전체에 영향을 주는 테스트가 막혀야 한다
   [[ $(call POST other/api/jvm/gc) == *PREFLIGHT_BLOCKED* ]] || fail "공용 JVM에서 강제 GC가 실행됨"
   [[ $(call POST 'other/api/jvm/heap/exhaust?maxMb=1') == *PREFLIGHT_BLOCKED* ]] || fail "공용 JVM에서 힙 고갈이 실행됨"
-  call POST javalab/api/chaos/unlock >/dev/null
   for path in 'jvm/heap/leak?maxMb=20&intervalMs=0' 'jvm/direct?maxMb=16' 'thread/deadlock' 'thread/create?count=20' \
       'jvm/metaspace?maxClasses=100' 'io/disk/fill?sizeMb=1' 'thread/starve?count=5&seconds=50'; do
     body=$(call POST "javalab/api/$path")

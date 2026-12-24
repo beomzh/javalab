@@ -1,7 +1,6 @@
 package com.example.javalab.controller;
 
 import com.example.javalab.guard.AuditLog;
-import com.example.javalab.guard.ChaosGate;
 import com.example.javalab.job.Job;
 import com.example.javalab.job.JobRegistry;
 import com.example.javalab.job.ScenarioRunner;
@@ -15,20 +14,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** 실행 중인 장애의 조회와 중지, 잠금, 이력. */
+/** 실행 중인 장애의 조회와 중지, 이력. */
 @RestController
 @RequestMapping("/api")
 public class JobController {
 
     private final JobRegistry jobs;
     private final ScenarioRunner runner;
-    private final ChaosGate gate;
     private final AuditLog audit;
 
-    public JobController(JobRegistry jobs, ScenarioRunner runner, ChaosGate gate, AuditLog audit) {
+    public JobController(JobRegistry jobs, ScenarioRunner runner, AuditLog audit) {
         this.jobs = jobs;
         this.runner = runner;
-        this.gate = gate;
         this.audit = audit;
     }
 
@@ -49,17 +46,6 @@ public class JobController {
     @PostMapping("/reset")
     public Map<String, Object> reset() {
         return ApiResponse.ok(runner.stopAll("서비스 포트"));
-    }
-
-    @PostMapping("/chaos/unlock")
-    public Map<String, Object> unlock() {
-        runner.unlock();
-        return ApiResponse.ok(gate.snapshot());
-    }
-
-    @PostMapping("/chaos/lock")
-    public Map<String, Object> lock() {
-        return ApiResponse.ok(runner.lock());
     }
 
     @GetMapping("/audit")

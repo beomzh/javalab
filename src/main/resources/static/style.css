@@ -29,7 +29,7 @@ form { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .instance { border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; font-weight: 600; }
 .instance:empty { display: none; }
 .mode { font-weight: 600; }
-.mode.SAFE { color: var(--ok); } .mode.LOCKED { color: var(--muted); } .mode.UNLOCKED { color: var(--danger); }
+.mode.SAFE { color: var(--ok); } .mode.ENABLED { color: var(--danger); }
 .notice { border-left: 4px solid var(--warn); padding: 8px 12px; margin: 0 0 16px; }
 .notice.error { border-color: var(--danger); }
 .scroll { overflow-x: auto; }

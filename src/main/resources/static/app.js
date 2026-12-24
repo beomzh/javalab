@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var MODES = { SAFE: '안전 모드', LOCKED: '잠김', UNLOCKED: '잠금 해제됨' };
+  var MODES = { SAFE: '안전 모드', ENABLED: '장애 테스트 가능' };
   var STATES = { RUNNING: '실행 중', COMPLETED: '완료', STOPPED: '중지됨', EXPIRED: '시간 만료', FAILED: '실패' };
   var EVENTS = { START: '시작', END: '끝남', STOP: '중지', STOP_ALL: '전체 중지', REJECTED: '거부됨', LOCK: '잠금', UNLOCK: '잠금 해제',
                  CONN_TEST: '연결 점검', TARGET_ADD: '대상 추가', TARGET_REMOVE: '대상 삭제', CALL: '호출',
@@ -58,18 +58,15 @@
   }
 
   function renderInfo(data) {
-    var mode = data.chaos.mode, left = data.chaos.remainingSeconds;
+    var mode = data.chaos.mode;
     $('mode').className = 'mode ' + mode;
-    $('mode').textContent = MODES[mode] + (left == null ? '' : ' (' + Math.ceil(left / 60) + '분 남음)');
-    $('unlock').hidden = mode === 'SAFE';
-    $('unlock').textContent = mode === 'UNLOCKED' ? '시간 연장' : '잠금 해제';
-    $('lock').hidden = mode !== 'UNLOCKED';
+    $('mode').textContent = MODES[mode];
     $('instance').textContent = data.runtime.instance;
     document.title = data.runtime.instance + ' - javalab';
     if (data.control.port) controlPort = data.control.port;
 
     var warnings = [];
-    if (data.runtime.sharedJvm) warnings.push('다른 앱과 JVM을 공유하는 환경이라 JVM 전체에 영향을 주는 테스트는 차단됩니다.');
+    if (data.runtime.sharedJvm) warnings.push('다른 앱과 JVM을 함께 쓰도록 설정돼 있어 JVM 전체에 영향을 주는 테스트는 차단됩니다.');
     if (!data.control.available) warnings.push(data.control.problem + '. 화면이 멈추면 중지할 수 없습니다.');
     show('warning', warnings.join(' '));
 
@@ -142,8 +139,6 @@
       if (result && result.restartRequired) show('error', '멈추지 못한 테스트가 있습니다. 앱을 재시작해야 합니다: ' + result.remaining.join(', '));
     });
   };
-  $('unlock').onclick = function () { act(call('POST', 'api/chaos/unlock')); };
-  $('lock').onclick = function () { act(call('POST', 'api/chaos/lock')); };
 
   function route() {
     var view = /^#(status|fault|conn|call|ha)$/.test(location.hash) ? location.hash.slice(1) : 'home';

@@ -30,7 +30,6 @@ java -Xmx256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m \
 API=http://localhost:8080/api
 chaos() { curl -sS -X POST -H "X-Chaos-Client: guide" "$API/$1"; echo; }
 PID=$(jcmd -l | grep javalab | cut -d' ' -f1)
-chaos chaos/unlock
 ```
 
 - 외장 Tomcat이면 `jcmd -l | grep Bootstrap`으로 PID를 찾습니다.

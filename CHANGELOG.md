@@ -4,11 +4,21 @@
 
 ## [Unreleased]
 
-> 이전 버전 [0.3.0] 대비: 무엇을 어떤 메서드로 부를지 몰라도 예시를 골라 호출해 볼 수 있습니다. 기존 API와 설정은 바뀌지 않았습니다. 영향도: optional
+> 이전 버전 [0.3.0] 대비: 잠금 해제 없이 바로 장애를 낼 수 있고, 예시를 골라 호출해 볼 수 있습니다. **외장 WAS에서 JVM 전체를 멈출 수 있는 테스트도 이제 기본으로 열립니다.** 영향도: optional
+
+### Breaking
+
+- **잠금 제거**: `chaos` 프로필로 실행하면 바로 위험한 테스트를 쓸 수 있습니다. 화면에서는 시작하기 전에 영향을 보여주고 한 번 더 묻지만, API는 묻지 않습니다. `/api/chaos/unlock`과 `/api/chaos/lock`은 없어졌고, `chaos.unlock-minutes`는 무시합니다. `/api/system/info`의 `mode`는 `SAFE`와 `ENABLED` 둘 중 하나입니다. — 관련 파일: `guard/ChaosGate.java`
+- **공용 WAS 차단이 기본으로 꺼짐**: `chaos.exclusive-jvm`의 기본값이 `false`에서 `true`로 바뀌었습니다. 이전에는 외장 WAS에서 힙, 스레드 고갈 등을 막았고, 이제는 `false`로 적었을 때만 막습니다. — 관련 파일: `env/RuntimeEnvironment.java`
 
 ### Added
 
 - **호출 보내기의 예시 목록**: 조회, 등록, 수정, 삭제, 오류, 느린 응답, 타임아웃 등을 고르면 메서드, URL, 헤더, 본문이 채워지고 정상 결과가 무엇인지 알려줍니다. — 관련 파일: `static/net.js`, `static/index.html`
+
+### 업그레이드 시 확인
+
+- 멈추면 안 되는 앱과 같은 WAS에 올렸다면 설정 파일에 `exclusive-jvm: false`를 적으세요.
+- `api/chaos/unlock`을 부르던 스크립트에서 그 줄을 지우세요.
 
 ## [0.3.0] - 2026-12-23
 

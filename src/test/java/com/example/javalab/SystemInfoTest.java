@@ -77,6 +77,17 @@ class SystemInfoTest {
     }
 
     @Test
+    void refusesHighRiskInSafeMode() throws IOException {
+        for (String path : new String[]{"/api/jvm/heap/exhaust?maxMb=1", "/api/jvm/heap/leak?maxMb=1",
+                "/api/jvm/metaspace?maxClasses=1", "/api/jvm/direct?maxMb=1", "/api/thread/starve?count=1&seconds=1",
+                "/api/thread/create?count=1", "/api/thread/deadlock", "/api/io/disk/fill?sizeMb=1"}) {
+            Http refused = Http.call("POST", environment.getRequiredProperty("local.server.port", Integer.class), path,
+                    "X-Chaos-Client", "test");
+            assertThat(refused.body).as(path).contains("CHAOS_DISABLED");
+        }
+    }
+
+    @Test
     void showsServerUsage() throws IOException {
         assertThat(get("/api/system/info", "abc-1").body)
                 .contains("\"addresses\":[", "\"processCpu\":", "\"systemCpu\":", "\"memoryTotal\":", "\"uptimeSeconds\":");

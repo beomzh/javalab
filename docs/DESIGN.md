@@ -48,7 +48,7 @@ JVM, WAS, 네트워크, OS 리소스 장애를 버튼이나 REST 호출로 안�
 2. **모든 장애는 만료 시간이 있는 Job이다.** 중지를 잊어도 정해진 시간이 지나면 정리된다. 예외는 `synchronized` 데드락과 이미 죽은 JVM이다.
 3. **WAS에 의존하는 코드는 최소로 줄인다.** `javax`와 `jakarta` 차이는 필터 등 몇 개 클래스에만 둔다.
 4. **주 DB가 죽어 있어도 앱은 뜬다.** 연결을 점검하는 도구가 연결 실패로 못 뜨면 안 된다. Hikari `initialization-fail-timeout: -1`을 쓴다.
-5. **공용 WAS에서는 다른 앱을 지키는 쪽이 기본이다.** JVM 전체를 망가뜨리는 테스트는 전용 JVM임을 명시해야 열린다(4-6).
+5. **실험용 서버에 올리는 것을 기본으로 본다.** 다른 앱과 WAS를 함께 쓸 때만 JVM 전체를 망가뜨리는 테스트를 설정으로 막는다(4-6).
 
 ## 3. 빌드 환경 설계
 
@@ -154,7 +154,7 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 | 대량 스레드 생성 | 컨테이너가 아니거나 PID 제한 없음 | 상한까지만 허용. 호스트 전체에 영향을 줄 수 있음 |
 | 컨테이너 메모리 | 8u372, 11.0.16 미만에서 cgroup v2 | LIMITED. JVM이 컨테이너 한도를 인식하지 못할 수 있음 |
 | 디스크 채우기 | 남은 공간이 예약분 미만 | BLOCKED |
-| 영향 범위가 JVM인 시나리오 | 공용 WAS이고 전용 JVM 선언이 없음 | BLOCKED (4-6) |
+| 영향 범위가 JVM인 시나리오 | 외장 WAS이고 `chaos.exclusive-jvm=false` | BLOCKED (4-6) |
 | 스레드 고갈 | 제어 포트를 열지 못함 | BLOCKED. 중지할 수단이 없음 |
 
 ### 4-3. 실행 형태별 차이
@@ -205,19 +205,19 @@ src/main/java-jackson3    JSON 변환 어댑터 (tools.jackson)
 
 **권장: 같은 서버에 테스트용 WAS 인스턴스를 따로 띄운다.** Tomcat이면 설치본은 그대로 두고 `CATALINA_BASE`만 새로 만들어 포트와 힙을 분리한다. WAS 자체가 검증 대상이 아니면 jar로 실행해도 된다. 그래도 CPU와 디스크는 서버 전체가 공유한다.
 
-시나리오를 영향 범위로 나누고, war로 배포되면 공용 WAS로 간주한다.
+시나리오를 영향 범위로 나눈다. 기본은 모두 허용이고, 다른 앱과 WAS를 함께 쓰면 `chaos.exclusive-jvm=false`로 JVM 범위를 막는다. 0.3.0까지는 막는 것이 기본이었다.
 
-| 범위 | 시나리오 | 공용 WAS | 전용 JVM 선언 시 |
+| 범위 | 시나리오 | `exclusive-jvm=false` | 기본값 |
 |---|---|---|---|
 | 앱 | 연결 점검, 호출 보내기와 받기, 응답 지연, 상태 코드, `REENTRANT` 데드락, 유한 재귀 | 허용 | 허용 |
 | JVM | Heap/Metaspace/Direct OOM, 스레드 고갈, 대량 스레드, `SYNCHRONIZED` 데드락, 강제 GC | **차단** | 허용 |
 | 서버 | CPU 부하, 디스크 채우기, 로그 폭탄 | 낮은 상한 (9-3) | 낮은 상한 (9-3) |
 
-전용 JVM 선언은 `chaos.exclusive-jvm=true`이며 설정 파일로만 바꿀 수 있다. 화면에는 켜는 버튼을 두지 않는다.
+이 값은 설정 파일로만 바꿀 수 있다. 화면에는 버튼을 두지 않는다.
 
 **잠깐 쓰는 용도에 맞춘 장치**
 
-- **잠금 해제 방식:** `chaos` 프로필로 배포해도 잠긴 상태로 시작한다. 해제하면 30분 뒤 자동으로 다시 잠기고 실행 중인 Job도 멈춘다. 연장할 수 있다.
+- **실행 전 확인:** 위험도가 높은 테스트는 화면에서 영향과 복구 방법을 보여주고 한 번 더 묻는다. API에서는 묻지 않는다.
 - **방치 경고:** 배포 후 24시간이 지나면 화면과 로그에 "내리지 않은 테스트 앱"이라고 알린다. 스스로 내리지는 않는다.
 - **정리 확인:** war를 내리기 전에 `/api/reset`으로 남은 파일, 커넥션, 스레드가 없는지 확인한다.
 
@@ -465,7 +465,6 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 | GET | `/api/jobs` | 실행 중이거나 최근에 끝난 Job |
 | POST | `/api/jobs/{id}/stop` | 하나 중지 |
 | POST | `/api/reset` | 전체 초기화. 항목별 성공 여부 반환 |
-| POST | `/api/chaos/unlock`, `/api/chaos/lock` | 잠금 해제(이미 풀려 있으면 연장), 다시 잠그기. 잠그면 실행 중인 Job도 멈춤 |
 | GET | `/api/audit` | 최근 실행 이력 |
 | GET | `/api/system/preflight` | 시나리오별 실행 가능 여부 |
 
@@ -478,7 +477,7 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 {"success": false, "error": {"code": "LIMIT_EXCEEDED", "message": "seconds는 최대 300입니다"}, "requestId": "..."}
 ```
 
-오류 코드: `HOST_NOT_ALLOWED`(403), `CLIENT_HEADER_REQUIRED`(403), `AUDIT_FAILED`(500), `CHAOS_DISABLED`(403), `CHAOS_LOCKED`(403), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
+오류 코드: `HOST_NOT_ALLOWED`(403), `CLIENT_HEADER_REQUIRED`(403), `AUDIT_FAILED`(500), `CHAOS_DISABLED`(403), `LIMIT_EXCEEDED`(400), `PREFLIGHT_BLOCKED`(409), `ALREADY_RUNNING`(409), `TARGET_NOT_ALLOWED`(403). `/api/web/status`, `/hook`은 이 형식을 따르지 않고 지정한 응답을 그대로 준다.
 
 ## 9. 안전장치
 
@@ -509,12 +508,12 @@ DB에는 장애를 일으키지 않는다. 경로, 계정, DB 이름이 맞는�
 
 | 항목 | jar, 컨테이너 | war |
 |---|---|---|
-| 힙, Direct 할당 | 1회 2,048MB | 전용 JVM에서만, 2,048MB |
-| Metaspace 클래스 | 100,000개 | 전용 JVM에서만, 100,000개 |
-| 스레드 생성 | 2,000개 | 전용 JVM에서만, 500개 |
+| 힙, Direct 할당 | 1회 2,048MB | 2,048MB |
+| Metaspace 클래스 | 100,000개 | 100,000개 |
+| 스레드 생성 | 2,000개 | 500개 |
 | CPU 부하 | 코어 수 x 2 스레드, 300초 | 코어 수의 절반, 60초 |
 | 디스크 | 1회 1,024MB, 최소 2GB는 남김 | 1회 256MB, 최소 10GB는 남김 |
-| WAS 스레드 고갈 요청 | 1,000개 | 전용 JVM에서만, 500개 |
+| WAS 스레드 고갈 요청 | 1,000개 | 500개 |
 | 로그 | 100,000줄, 200MB | 10,000줄, 50MB |
 | 응답 지연 | 300초 | 60초 |
 | 동시 응답 지연 | 100개 | 10개 |
@@ -536,7 +535,7 @@ HTML과 순수 JS만 쓰고 외부 CDN은 쓰지 않는다. 폐쇄망에서도 �
 
 | 영역 | 내용 |
 |---|---|
-| 상단 고정 | 모드(안전/잠김/해제, 남은 시간), 공용 WAS 여부, Java, Boot, 패키징, 프로필, **전체 중지** |
+| 상단 고정 | 모드(안전/장애 테스트 가능), 공용 WAS 여부, Java, Boot, 패키징, 프로필, **전체 중지** |
 | 상태 | 힙, Non-Heap, 스레드, DB 풀, 실행 중인 Job (2초 간격 조회) |
 | 연결 | 대상 목록, 전체 점검, 단계별 결과 |
 | 호출 | 보내기 양식, 받은 요청 목록, 응답 규칙 편집 |
@@ -564,7 +563,7 @@ javalab/
     │   │   ├── conn/          Target, Prober(단계별 점검), 오류 분류
     │   │   ├── call/          발신, 수신 기록, 응답 규칙, FaultServer
     │   │   ├── job/           Job, JobRegistry, ControlServer
-    │   │   ├── guard/         모드, 잠금, 상한, 사전 점검, 허용 목록, 이력
+    │   │   ├── guard/         모드, 상한, 사전 점검, 허용 목록, 이력
     │   │   ├── env/           환경 감지
     │   │   └── util/          메모리 홀더, 스레드 관리
     │   ├── java-javax/, java-jakarta/       서블릿 필터
@@ -595,8 +594,7 @@ javalab/
 - 주 DB가 꺼져 있어도 앱이 뜨고 연결 점검이 실패 단계를 알려준다.
 - 허용 목록에 없는 주소와 메타데이터 주소 호출이 거부된다.
 - war를 재배포해도 이전 스레드와 9090 포트가 남지 않는다.
-- 공용 WAS에서 전용 JVM 선언 없이는 JVM 범위 시나리오가 모두 차단된다.
-- 잠금을 풀어도 30분 뒤 자동으로 잠긴다.
+- `chaos.exclusive-jvm=false`인 외장 WAS에서는 JVM 범위 시나리오가 모두 차단된다.
 - 컨텍스트 파일의 프로필과 설정이 이 앱에만 적용된다.
 
 설계 단계에서 미리 확인한 것: `--release 8`로 컴파일한 작은 시험 코드를 macOS의 Java 8, 11, 17, 24에서 실행해 제어 포트용 내장 HTTP 서버가 뜨고, ClassLoader 방식으로 Metaspace OOM(한도 48MB)이 발생하는 것을 확인했다. 세 Boot 버전의 배포 파일을 받아 드라이버 버전도 확인했고, war 진입점 `SpringBootServletInitializer`는 2.7.18, 3.5.16, 4.2.1에서 패키지가 모두 같았다. 나머지는 구현하면서 검증한다.

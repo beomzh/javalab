@@ -50,7 +50,7 @@ public class RuntimeEnvironment {
     public void logEnvironment() {
         log.info("실행 환경: {}", json.write(fixed));
         if (isSharedJvm()) {
-            log.warn("외장 WAS에 배포됐습니다. 같은 WAS의 다른 앱과 JVM을 공유하는 것으로 간주합니다.");
+            log.warn("chaos.exclusive-jvm이 false라 JVM 전체에 영향을 주는 테스트를 막습니다.");
         }
     }
 
@@ -58,10 +58,10 @@ public class RuntimeEnvironment {
         return deployment() == Deployment.EXTERNAL_WAS;
     }
 
-    /** 다른 앱과 JVM을 나눠 쓰는지. 외장 WAS는 전용이라고 선언하지 않는 한 공용으로 본다. */
+    /** 다른 앱과 JVM을 나눠 쓴다고 설정했는지. 실험용 서버에 올리는 도구라 따로 정하지 않으면 전용으로 본다. */
     public final boolean isSharedJvm() {
         return isExternalWas()
-                && !environment.getProperty("chaos.exclusive-jvm", Boolean.class, false);
+                && !environment.getProperty("chaos.exclusive-jvm", Boolean.class, true);
     }
 
     /** 컨테이너 메모리 한도. 없으면 null. */

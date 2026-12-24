@@ -4,7 +4,6 @@ import com.example.javalab.env.RuntimeEnvironment;
 import com.example.javalab.guard.AuditLog;
 import com.example.javalab.guard.Caller;
 import com.example.javalab.guard.ChaosException;
-import com.example.javalab.guard.ChaosGate;
 import com.example.javalab.guard.Preflight;
 import com.example.javalab.guard.Scenario;
 import org.slf4j.Logger;
@@ -19,31 +18,28 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-/** 시나리오를 실행하는 유일한 통로. 잠금 확인, 이력 기록, 실행을 순서대로 한다. */
+/** 시나리오를 실행하는 유일한 통로. 실행 조건 확인, 이력 기록, 실행을 순서대로 한다. */
 @Component
 public class ScenarioRunner {
 
     private static final Logger log = LoggerFactory.getLogger(ScenarioRunner.class);
 
-    private final ChaosGate gate;
     private final Preflight preflight;
     private final AuditLog audit;
     private final JobRegistry jobs;
 
-    public ScenarioRunner(ChaosGate gate, Preflight preflight, AuditLog audit, JobRegistry jobs,
+    public ScenarioRunner(Preflight preflight, AuditLog audit, JobRegistry jobs,
                           RuntimeEnvironment runtime) {
-        this.gate = gate;
         this.preflight = preflight;
         this.audit = audit;
         this.jobs = jobs;
-        jobs.every(1, this::lockIfExpired);
         if (runtime.isExternalWas()) {
             jobs.every(TimeUnit.HOURS.toSeconds(24), () -> log.warn(
                     "배포한 지 24시간이 넘었습니다. 테스트가 끝났으면 이 앱을 내리세요"));
         }
     }
 
-    /** 잠금과 겹치면 안 되므로 확인부터 시작까지 한 덩어리로 처리한다. */
+    /** 같은 테스트가 동시에 두 번 시작되지 않게 확인부터 시작까지 한 덩어리로 처리한다. */
     public synchronized Job start(Scenario scenario, Map<String, Object> params, long ttlSeconds, Job.Body body) {
         Caller caller = Caller.current();
         requireAllowed(scenario, caller);
@@ -109,29 +105,5 @@ public class ScenarioRunner {
         result.put("restartRequired", !failed.isEmpty());
         audit.record("STOP_ALL", Caller.current(), null, null, reason);
         return result;
-    }
-
-    public synchronized void unlock() {
-        gate.unlock();
-        audit.record("UNLOCK", Caller.current(), null, null, null);
-    }
-
-    public Map<String, Object> lock() {
-        synchronized (this) {
-            gate.lock();
-            audit.record("LOCK", Caller.current(), null, null, null);
-        }
-        return stopAll("LOCK");
-    }
-
-    private void lockIfExpired() {
-        synchronized (this) {
-            if (!gate.expire()) {
-                return;
-            }
-            audit.record("LOCK", Caller.SYSTEM, null, null, "시간 만료");
-        }
-        log.info("잠금 해제 시간이 끝나 다시 잠그고 실행 중인 Job을 멈춥니다");
-        stopAll("LOCK");
     }
 }

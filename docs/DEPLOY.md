@@ -27,7 +27,7 @@
 | | A. 테스트용 인스턴스를 따로 띄움 (권장) | B. 쓰고 있는 Tomcat에 같이 올림 |
 |---|---|---|
 | 다른 앱에 주는 영향 | CPU와 디스크만 공유 | **JVM 전체를 공유** |
-| 할 수 있는 테스트 | 모두 | JVM 전체에 영향을 주는 것은 막힘: 힙, Direct, Metaspace, 강제 GC, WAS 스레드 고갈, 대량 스레드, 재시작해야 풀리는 데드락 |
+| 할 수 있는 테스트 | 모두 | 모두. 단, 힙이나 스레드를 고갈시키면 같은 Tomcat의 다른 앱도 함께 멈춤 |
 | 이럴 때 | 장애를 내 볼 때 | 연결 점검과 호출만 할 때, WAS에 등록된 DataSource를 점검할 때 |
 | JVM 옵션 | 자유롭게 정함 | 바꾸려면 다른 앱도 재시작 |
 | 준비 | 포트 두 개 | 없음 |
@@ -76,8 +76,6 @@ chaos:
   home: /opt/javalab/data
   # 화면과 응답 헤더에 나오는 이름. 이중화했다면 서버마다 다르게
   instance-name: WAS1
-  # 이 앱만 쓰는 Tomcat일 때만 true. B 방식이면 false로 둔다
-  exclusive-jvm: true
 EOF
 )
 ```
@@ -86,7 +84,7 @@ EOF
 
 ```yaml
 chaos:
-  # 위에서 만든 home, instance-name, exclusive-jvm은 그대로 두고 아래를 이어서 적는다
+  # 위에서 만든 home, instance-name은 그대로 두고 아래를 이어서 적는다
   targets:
     - { id: order-db, type: JDBC, vendor: oracle, host: 10.0.0.21, port: 1521, database: ORCLPDB1, username: app, password: "비밀번호" }
     - { id: pay-api, type: HTTP, url: "https://pay.example.com/health" }
@@ -147,7 +145,7 @@ $CATALINA_HOME/bin/catalina.sh start
 sleep 15
 ```
 
-잘 떴는지 봅니다. `"sharedJvm":false`와 `"mode":"LOCKED"`가 나오면 됩니다.
+잘 떴는지 봅니다. `"mode":"ENABLED"`가 나오면 됩니다.
 
 ```bash
 curl -sS http://localhost:18080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
@@ -155,10 +153,12 @@ curl -sS http://localhost:18080/javalab/api/system/info | grep -oE '"(sharedJvm|
 
 ## 3-B. 쓰고 있는 Tomcat에 올리기
 
-3-A를 했다면 건너뜁니다. 먼저 `exclusive-jvm`을 끕니다. 켜 두면 다른 앱을 죽일 수 있는 테스트가 열립니다.
+3-A를 했다면 건너뜁니다.
+
+**같은 Tomcat에 멈추면 안 되는 앱이 있다면** 먼저 JVM 전체에 영향을 주는 테스트를 막으세요. 막지 않으면 힙이나 스레드를 고갈시킬 때 다른 앱도 함께 멈춥니다. 실험용 Tomcat이면 건너뜁니다.
 
 ```bash
-sed -i 's/exclusive-jvm: true/exclusive-jvm: false/' /opt/javalab/javalab.yml
+echo '  exclusive-jvm: false' >> /opt/javalab/javalab.yml
 ```
 
 컨텍스트 파일을 넣으면 재시작 없이 올라갑니다. `server.xml`의 `Host`에 `autoDeploy="false"`가 있으면 재시작해야 합니다.
@@ -171,7 +171,7 @@ sleep 25
 curl -sS http://localhost:8080/javalab/api/system/info | grep -oE '"(sharedJvm|mode|available)":[^,}]*'
 ```
 
-`"sharedJvm":true`가 나와야 합니다.
+`"mode":"ENABLED"`가 나오면 됩니다. 위에서 테스트를 막았다면 `"sharedJvm":true`도 나와야 합니다.
 
 **WAS에 등록된 DataSource 점검.** 운영 앱이 쓰는 것과 같은 커넥션 풀에서 연결을 하나 빌려 간단한 쿼리를 하고 바로 돌려줍니다. `server.xml`의 `GlobalNamingResources`에 `jdbc/orders`가 있다면, 컨텍스트 파일의 `<Context>` 안에 한 줄을 넣고
 
@@ -205,17 +205,16 @@ A 방식은 서버 안에서만 접속되므로 SSH로 연결합니다. 뒤의 9
 ssh -L 18080:localhost:18080 -L 9090:localhost:9090 <계정>@<서버>
 ```
 
-연결한 채로 http://localhost:18080/javalab/ 을 열고, 위험한 테스트를 하려면 "잠금 해제"를 누릅니다. WAS가 멈춰 화면이 응답하지 않으면 http://localhost:9090 에서 멈춥니다.
+연결한 채로 http://localhost:18080/javalab/ 을 엽니다. WAS가 멈춰 화면이 응답하지 않으면 http://localhost:9090 에서 멈춥니다.
 
 ## 5. 첫 테스트
 
 작은 테스트로 시작과 중지가 되는지 먼저 확인합니다. 화면에서는 이렇게 합니다.
 
 1. "홈"에서 "호출하기"를 눌러 응답과 서버 정보가 나오는지 봅니다.
-2. "잠금 해제"를 누릅니다. 30분 뒤 자동으로 다시 잠깁니다.
-3. "장애" 화면의 "CPU 부하"에서 스레드 1개, 10초로 "시작"을 누릅니다.
-4. "상태" 화면에서 실행 중인지 보고, 서버의 `top`이나 모니터링 도구에서 CPU가 오르는지 확인합니다.
-5. 오른쪽 위 **전체 중지**를 누릅니다.
+2. "장애" 화면의 "CPU 부하"에서 스레드 1개, 10초로 "시작"을 누릅니다.
+3. "상태" 화면에서 실행 중인지 보고, 서버의 `top`이나 모니터링 도구에서 CPU가 오르는지 확인합니다.
+4. 오른쪽 위 **전체 중지**를 누릅니다.
 
 서버에서 명령으로 하려면 다음과 같습니다. B 방식이면 `18080`을 `8080`으로 바꾸세요.
 
@@ -225,7 +224,6 @@ api() { # 메서드, 경로, JSON 본문(선택)
   curl -sS -X "$1" -H "X-Chaos-Client: curl" \
     ${3:+-H "Content-Type: application/json" -d "$3"} "$BASE/$2"; echo
 }
-api POST api/chaos/unlock
 api POST "api/cpu/spike?threads=1&seconds=10"
 api GET api/jobs
 api POST api/reset
@@ -283,5 +281,5 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/javalab/
 | 화면에 제어 포트 경고가 나옴 | 9090을 다른 프로그램이 쓰고 있습니다. 설정 파일의 `chaos:` 아래에 `control: { port: 19090 }`을 넣으세요. |
 | `TARGET_NOT_ALLOWED` | 허용하지 않은 주소입니다. 설정 파일의 `allowed-hosts`에 추가하고 앱을 다시 올리세요. |
 | 빌드 결과가 jar로 나옴 | Gradle은 `-Ppackaging=war`, Maven은 `-Pwar`를 빠뜨렸습니다. |
-| "다른 앱과 JVM을 공유하는 환경" 이라며 막힘 | B 방식이라 막은 것입니다. A 방식으로 띄우세요. |
+| "다른 앱과 JVM을 함께 쓰도록 설정돼 있어" 막힘 | 설정 파일의 `exclusive-jvm: false`를 지우고 앱을 다시 올리세요. |
 | "안전 모드입니다" | 컨텍스트 파일의 `chaos` 프로필이 적용되지 않았습니다. 같은 이름의 시스템 속성이 있으면 그쪽이 우선합니다. |

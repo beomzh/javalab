@@ -64,8 +64,6 @@ for _ in range(120):
     except (OSError, ValueError):
         time.sleep(0.5)
 check("시작", alive())
-check("잠긴 상태에서 거부", call("POST", "api/jvm/heap/exhaust?maxMb=10").get("code") == "CHAOS_LOCKED")
-call("POST", "api/chaos/unlock")
 blocked = [s for s in call("GET", "api/system/preflight") if s["status"] == "BLOCKED"]
 check("사전 점검에서 막힌 것 없음", not blocked, blocked)
 

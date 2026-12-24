@@ -108,12 +108,9 @@ class ChaosControlTest {
     }
 
     @Test
-    void unlocksAndLocks() throws IOException {
-        assertThat(call("GET", port(), "/api/system/info").body).contains("\"mode\":\"LOCKED\"");
-        assertThat(call("POST", port(), "/api/chaos/unlock").body).contains("\"mode\":\"UNLOCKED\"");
-        call("POST", port(), "/api/cpu/spike?threads=1&seconds=30");
-        assertThat(call("POST", port(), "/api/chaos/lock").body).contains("cpu-spike-");
-        assertThat(jobs.running()).isEmpty();
+    void runsHighRiskWithoutUnlocking() throws IOException {
+        assertThat(call("GET", port(), "/api/system/info").body).contains("\"mode\":\"ENABLED\"");
+        assertThat(call("POST", port(), "/api/thread/deadlock").body).contains("\"state\":\"RUNNING\"");
         assertThat(call("GET", port(), "/api/system/preflight").body).contains("\"status\":\"READY\"");
     }
 
