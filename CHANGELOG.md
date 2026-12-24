@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 > 이전 버전 [0.4.0] 대비: war 파일 하나만 Tomcat에 넣어도 모든 기능이 됩니다. **로그인이 없으므로, 접속할 수 있는 누구나 장애를 내고 이 서버를 거쳐 다른 서버에 접속을 시도할 수 있습니다.** 영향도: optional
 
 ### Breaking
@@ -153,7 +155,8 @@
 - **Java 8에서 빠지던 종료 이력**: 테스트를 중지하면 끝난 기록이 이력 파일에 남지 않던 문제를 고쳤습니다. 이제 모든 Java 버전에서 남습니다. — 관련 파일: `guard/AuditLog.java`
 - **중지 직후 남던 스레드**: 중지가 끝났다고 알릴 때 스레드가 아주 잠깐 남아 있을 수 있었습니다. 이제 스레드가 사라질 때까지 기다린 뒤 알립니다. — 관련 파일: `job/Job.java`
 
-[Unreleased]: https://github.com/beomzh/javalab/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/beomzh/javalab/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/beomzh/javalab/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/beomzh/javalab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/beomzh/javalab/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/beomzh/javalab/compare/v0.1.1...v0.2.0
