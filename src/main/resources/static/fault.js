@@ -32,7 +32,7 @@
     download: { path: function (v) { return 'api/web/download?sizeMb=' + v; }, max: 'payloadMb', min: 1 }
   };
   var forms = Array.prototype.slice.call(document.querySelectorAll('form[data-scenario]'));
-  var checks = {}, guardrails = {}, dumpText = '', portEdited = false;
+  var checks = {}, notes = {}, guardrails = {}, dumpText = '', portEdited = false;
 
   Lab.outcome = function (job) {
     var result = job.result;
@@ -59,8 +59,13 @@
       var id = scenario(form), check = checks[id] || {};
       var job = jobs.filter(function (j) { return j.scenario === id; })[0];
       var running = !!job && job.state === 'RUNNING';
-      form.querySelector('button[type=submit]').disabled = running || check.status === 'BLOCKED';
-      say(reason(form), check.reason ? (check.status === 'BLOCKED' ? '실행할 수 없음: ' : '주의: ') + check.reason : '');
+      var submit = form.querySelector('button[type=submit]');
+      form.dataset.job = running ? job.id : '';
+      if (form.id !== 'gc') submit.textContent = running ? '중지' : '시작';
+      // 멈출 때는 입력값이 비어 있어도 상관없다
+      submit.formNoValidate = running;
+      submit.disabled = running ? job.stopRequested : check.status === 'BLOCKED';
+      say(reason(form), check.reason ? (check.status === 'BLOCKED' ? '실행할 수 없음: ' : '주의: ') + check.reason : notes[form.id] || '');
       if (form.id !== 'gc') {
         var detail = job ? Lab.outcome(job) : '';
         say(outcome(form), !job ? '' : (running ? (job.stopRequested ? '중지하는 중' : '실행 중') : Lab.time(job.endedAt) + ' 끝남')
@@ -80,20 +85,24 @@
     });
   }
   function collected(result) {
-    if (result) say(outcome($('gc')), '힙 ' + result.beforeMb + 'MB → ' + result.afterMb + 'MB, GC ' + result.collections + '회');
+    return '힙 ' + result.beforeMb + 'MB → ' + result.afterMb + 'MB, GC ' + result.collections + '회';
   }
+  // 화면을 새로 고쳐도 다음 테스트를 시작할 때까지 남긴다
+  function note(id, message) { notes[id] = message; say(reason($(id)), message); }
 
   forms.forEach(function (form) {
     form.onsubmit = function (event) {
       event.preventDefault();
+      if (form.dataset.job) { act(call('POST', 'api/jobs/' + form.dataset.job + '/stop', null, 15000)); return; }
       var id = scenario(form), query = new URLSearchParams(new FormData(form));
       var title = checks[id] ? checks[id].title : '';
       var effect = EFFECTS[id] + (id === 'thread-starve' ? form.controlPort.value : '');
       (EFFECTS[id] ? ask(title + ' 테스트를 실행할까요?', effect) : Promise.resolve(true)).then(function (yes) {
         if (!yes) return;
+        notes[form.id] = '';
         if (form.controlPort) { Lab.useControlPort(form.controlPort.value); }
         act(call('POST', form.dataset.path + '?' + query, null, 15000)).then(function (result) {
-          if (form.id === 'gc') collected(result);
+          if (form.id === 'gc' && result) say(outcome(form), collected(result));
           if (form.id === 'starve' && result) portEdited = false;
         });
       });
@@ -101,10 +110,10 @@
   });
   $('starve').controlPort.oninput = function () { portEdited = true; };
   $('deadlock').type.onchange = Lab.refresh;
-  $('heap-clear').onclick = function () { act(call('POST', 'api/jvm/heap/clear', null, 15000)).then(collected); };
+  $('heap-clear').onclick = function () { act(call('POST', 'api/jvm/heap/clear', null, 15000)).then(function (result) { if (result) note('heap', collected(result)); }); };
   $('disk-clean').onclick = function () {
     act(call('DELETE', 'api/io/disk/files', null, 15000)).then(function (result) {
-      if (result) Lab.show('error', ''), say(reason($('disk')), result.deleted + '개를 지웠습니다.');
+      if (result) note('disk', result.deleted ? '파일 ' + result.deleted + '개를 지웠습니다.' : '지울 파일이 없습니다.');
     });
   };
 

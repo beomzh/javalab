@@ -58,9 +58,10 @@ X
   body=$(curl -sf "http://127.0.0.1:$port/javalab/") && [[ $body == *"<title>javalab"* ]] || fail "대시보드가 열리지 않음"
 
   # 호출 수신 경로만 헤더 없이 열리고, 그 경로를 거쳐 다른 API로 갈 수 없어야 한다
-  [ "$(code javalab/hook/pay)" = 404 ] || fail "등록하지 않은 채널이 호출을 받음"
+  [ "$(code javalab/hook/pay)" = 200 ] || fail "설정 없이 호출을 받지 못함"
+  body=$(curl -sI "http://127.0.0.1:$port/javalab/app.js"); [[ $body == *no-cache* ]] || fail "브라우저에 예전 화면이 남을 수 있음"
   [[ $(call PUT javalab/api/hook/pay/rule '{"sequence":[{"status":202}]}') == *'"success":true'* ]] || fail "규칙이 저장되지 않음"
-  [ "$(code javalab/hook/pay/1)" = 202 ] || fail "등록한 채널이 호출을 받지 않음"
+  [ "$(code javalab/hook/pay/1)" = 202 ] || fail "정한 응답을 돌려주지 않음"
   local path
   for path in hook/pay/../../api/reset 'hook/pay/..;/..;/api/reset' hook/pay/%2e%2e/%2e%2e/api/reset 'hook;x/../api/reset' hook/pay/..%2f..%2fapi/reset; do
     [[ $(code "javalab/$path" POST) =~ ^40[034]$ ]] || fail "헤더 없이 들어감: $path"

@@ -4,16 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>javalab</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header>
   <div class="bar">
-    <h1>javalab</h1>
+    <h1>javalab <small id="version"></small></h1>
     <span id="instance" class="instance" title="이 화면에 응답한 서버"></span>
     <span class="spacer"></span>
     <span id="running"></span>
-    <button id="stop-all" type="button" class="stop">전체 중지</button>
+    <button id="stop-all" type="button" class="stop" disabled>전체 중지</button>
   </div>
   <nav class="bar" aria-label="화면">
     <a href="#home">홈</a>
@@ -332,7 +332,59 @@
   </section>
 
   <section>
+    <h2>보낸 호출</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>시각</th><th>요청</th><th>결과</th><th>시간</th><th>시도</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>호출 받기</h2>
+    <p class="hint">다른 시스템이 이 서버로 보내는 호출(웹훅, 콜백)이 제대로 오는지 봅니다. 아래 주소를 보낼 쪽에 등록하면, 호출이 올 때마다 "받은 요청"에 나타납니다.</p>
+    <div class="row address">
+      <code id="hook-url"></code>
+      <button id="hook-copy" type="button">주소 복사</button>
+      <button id="hook-try" type="button" class="primary">시험 호출 보내기</button>
+    </div>
+    <p id="hook-remote" class="hint" hidden></p>
+    <p id="hook-state" class="outcome" role="status" hidden></p>
+    <h3>받은 요청</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>시각</th><th>보낸 IP</th><th>요청</th><th>돌려준 응답</th><th>크기</th><th></th></tr></thead>
+        <tbody id="received"></tbody>
+      </table>
+    </div>
+    <div id="received-detail" class="result" hidden></div>
+    <h3>돌려줄 응답</h3>
+    <p class="hint">오류를 돌려주면 보낸 쪽이 재시도하는지 볼 수 있습니다. 고르면 바로 적용됩니다.</p>
+    <p><label>응답 <select id="preset"></select></label></p>
+    <form id="rule" class="result" hidden>
+      <p class="hint block">위에서부터 정한 횟수만큼 응답하고, 마지막 응답을 계속 반복합니다.</p>
+      <div id="steps" class="block"></div>
+      <button id="step-add" type="button">응답 추가</button>
+      <label>응답한 뒤 호출할 대상 <select name="targetId"><option value="">없음</option></select></label>
+      <label>호출까지 대기(ms) <input name="afterMs" type="number" min="0" max="60000" value="1000" required></label>
+      <button type="submit" class="primary">저장</button>
+    </form>
+    <details>
+      <summary>받는 주소를 여러 개로 나누기</summary>
+      <form id="channel">
+        <label>이름 <input name="channel" list="channels" required maxlength="40" pattern="[A-Za-z0-9_\-]+" title="영문, 숫자, -, _" value="default" autocomplete="off"></label>
+        <datalist id="channels"></datalist>
+        <button type="submit">이 이름으로 보기</button>
+        <button id="channel-remove" type="button">받은 요청과 응답 설정 지우기</button>
+      </form>
+      <p class="hint">이름마다 주소, 받은 요청, 응답이 따로 관리됩니다.</p>
+    </details>
+  </section>
+
+  <section>
     <h2>고장 난 서버</h2>
+    <p class="hint">일부러 고장 난 서버를 띄웁니다. 시작한 뒤 "위 URL에 넣기"를 누르고 호출을 보내, 타임아웃이나 끊김이 어떻게 보이는지 확인하세요.</p>
     <form id="fault">
       <label>고장 종류
         <select name="mode">
@@ -345,44 +397,6 @@
       <button type="submit">시작</button>
     </form>
     <div id="fault-result" class="result" hidden></div>
-  </section>
-
-  <section>
-    <h2>호출 받기</h2>
-    <form id="channel">
-      <label>채널 <input name="channel" list="channels" required maxlength="40" pattern="[A-Za-z0-9_\-]+" title="영문, 숫자, -, _" value="default" autocomplete="off"></label>
-      <datalist id="channels"></datalist>
-      <button type="submit">열기</button>
-      <button id="channel-remove" type="button">채널 삭제</button>
-    </form>
-    <p class="hint">받는 주소: <code id="hook-url"></code></p>
-    <h3>응답 규칙</h3>
-    <form id="rule">
-      <div id="steps" class="block"></div>
-      <button id="step-add" type="button">응답 추가</button>
-      <label>콜백 대상 <select name="targetId"><option value="">보내지 않음</option></select></label>
-      <label>콜백 지연(ms) <input name="afterMs" type="number" min="0" max="60000" value="1000" required></label>
-      <button type="submit" class="primary">규칙 저장</button>
-    </form>
-    <p class="hint">위에서부터 정한 횟수만큼 응답하고 마지막 응답을 계속 반복합니다. 비워 두면 200을 돌려줍니다.</p>
-    <h3>받은 요청</h3>
-    <div class="scroll">
-      <table>
-        <thead><tr><th>시각</th><th>IP</th><th>요청</th><th>응답</th><th>크기</th><th></th></tr></thead>
-        <tbody id="received"></tbody>
-      </table>
-    </div>
-    <div id="received-detail" class="result" hidden></div>
-  </section>
-
-  <section>
-    <h2>보낸 호출</h2>
-    <div class="scroll">
-      <table>
-        <thead><tr><th>시각</th><th>요청</th><th>결과</th><th>시간</th><th>시도</th></tr></thead>
-        <tbody id="history"></tbody>
-      </table>
-    </div>
   </section>
   </div>
 
@@ -411,10 +425,10 @@
   </section>
   </div>
 </main>
-<script src="app.js"></script>
-<script src="home.js"></script>
-<script src="net.js"></script>
-<script src="fault.js"></script>
-<script src="ha.js"></script>
+<script src="app.js?v=2"></script>
+<script src="home.js?v=2"></script>
+<script src="net.js?v=2"></script>
+<script src="fault.js?v=2"></script>
+<script src="ha.js?v=2"></script>
 </body>
 </html>

@@ -11,6 +11,9 @@ body { margin: 0; font: 15px/1.6 system-ui, sans-serif; background: var(--surfac
 header { position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--line); }
 .bar { max-width: 960px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .bar h1 { font-size: 17px; margin: 0; }
+.bar h1 small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.address code { border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+details form { margin-top: 8px; }
 .bar .spacer { flex: 1; }
 main { max-width: 960px; margin: 0 auto; padding: 16px; }
 section { margin-bottom: 32px; }

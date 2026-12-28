@@ -154,10 +154,15 @@
     if (result.attempts.length > 1) rows.push(['시도', result.attempts.map(function (a) { return outcome(a) + ' ' + ms(a.ms); }).join(' → ')]);
     if (result.redirects) rows.push(['리다이렉트', result.redirects + '번']);
     if (result.message) rows.push(['오류', result.message]);
-    Object.keys(result.headers).forEach(function (name) { rows.push([name, result.headers[name]]); });
     pairs(box, rows);
     if (result.hint) box.appendChild(make('p', result.hint));
     if (result.body) box.appendChild(make('pre', result.body + (result.bodyTruncated ? '\n(일부만 표시)' : '')));
+    var names = Object.keys(result.headers);
+    if (names.length) {
+      var more = make('details'); more.appendChild(make('summary', '응답 헤더 ' + names.length + '개'));
+      pairs(more, names.map(function (name) { return [name, result.headers[name]]; }));
+      box.appendChild(more);
+    }
   }
   function renderBurst(jobs) {
     var job = latest(jobs, 'call-burst');
@@ -246,22 +251,53 @@
     row.appendChild(button('빼기', function () { row.remove(); }));
     $('steps').appendChild(row);
   }
+  function preset(status, times, delayMs, body) { return { status: status, times: times, delayMs: delayMs, body: body, contentType: 'application/json' }; }
+  var PRESETS = [
+    { name: '항상 200', sequence: [] },
+    { name: '503을 두 번 준 뒤 200 (재시도 확인)', sequence: [preset(503, 2, 0, null), preset(200, 1, 0, '{"ok":true}')] },
+    { name: '항상 500', sequence: [preset(500, 1, 0, null)] },
+    { name: '3초 늦게 200 (타임아웃 확인)', sequence: [preset(200, 1, 3000, '{"ok":true}')] }
+  ];
+  PRESETS.forEach(function (item, index) { $('preset').add(new Option(item.name, index)); });
+  $('preset').add(new Option('직접 정하기', 'custom'));
+
+  function hookUrl(base) { return new URL('hook/' + channel, base || location.href.split('#')[0]).href; }
+  function hookState(message, bad) {
+    Lab.show('hook-state', message);
+    $('hook-state').className = 'outcome ' + (bad ? 'bad' : 'ok');
+  }
+  function showRule(rule) {
+    var sequence = (rule && rule.sequence) || [], callback = rule && rule.callback;
+    function key(list) { return JSON.stringify(list.map(function (s) { return [s.status, s.times, s.delayMs, s.body || null]; })); }
+    var found = callback ? -1 : PRESETS.findIndex(function (p) { return key(p.sequence) === key(sequence); });
+    $('preset').value = found < 0 ? 'custom' : found; $('rule').hidden = found >= 0;
+    $('steps').textContent = ''; sequence.forEach(addStep);
+    $('rule').targetId.value = callback ? callback.targetId : '';
+    if (callback) $('rule').afterMs.value = callback.afterMs;
+  }
+  function loadRule() {
+    return call('GET', 'api/hook').then(function (list) {
+      var found = list.filter(function (c) { return c.channel === channel; })[0];
+      showRule(found && found.rule);
+    }).catch(function () { /* 새로 고침이 오류를 보여준다 */ });
+  }
+  function saveRule(rule) {
+    return act(call('PUT', 'api/hook/' + channel + '/rule', rule)).then(function (saved) {
+      if (saved) hookState('적용했습니다. 다음 호출부터 이렇게 응답합니다.');
+      return saved;
+    });
+  }
   function openChannel(name) {
     channel = name; receivedShown = ''; sessionStorage.setItem('channel', name);
-    $('channel').channel.value = name; $('received-detail').hidden = true;
-    $('hook-url').textContent = new URL('hook/' + name, location.href.split('#')[0]).href;
-    return call('GET', 'api/hook').then(function (list) {
-      var found = list.filter(function (c) { return c.channel === name; })[0], rule = found && found.rule;
-      $('steps').textContent = ''; ((rule && rule.sequence) || []).forEach(addStep);
-      $('rule').targetId.value = rule && rule.callback ? rule.callback.targetId : '';
-      if (rule && rule.callback) $('rule').afterMs.value = rule.callback.afterMs;
-    }).catch(function () { /* 새로 고침이 오류를 보여준다 */ });
+    $('channel').channel.value = name; $('received-detail').hidden = true; hookState('');
+    $('hook-url').textContent = hookUrl();
+    return loadRule();
   }
   function renderReceived(requests) {
     if (!changed(receivedShown, requests)) return;
     receivedShown = JSON.stringify(requests);
     var body = $('received'); body.textContent = '';
-    if (!requests.length) return Lab.empty(body, 6, '아직 받은 요청이 없습니다.');
+    if (!requests.length) return Lab.empty(body, 6, '아직 받은 요청이 없습니다. 위의 "시험 호출 보내기"를 눌러 보세요.');
     requests.slice(0, 30).forEach(function (r) {
       var row = body.insertRow();
       Lab.cells(row, [Lab.time(r.time), r.ip, r.method + ' ' + r.path + (r.query ? '?' + r.query : ''), r.replied, r.bytes + 'B']);
@@ -288,7 +324,31 @@
 
   $('channel').onsubmit = function (event) { event.preventDefault(); openChannel(event.target.channel.value).then(Lab.refresh); };
   $('channel-remove').onclick = function () {
-    act(call('DELETE', 'api/hook/' + channel)).then(function () { openChannel(channel); });
+    // 아직 부른 적 없는 이름이면 지울 것이 없다
+    call('GET', 'api/hook').then(function (list) {
+      return list.some(function (c) { return c.channel === channel; }) ? act(call('DELETE', 'api/hook/' + channel)) : null;
+    }).catch(function () { /* 새로 고침이 오류를 보여준다 */ }).then(function () { return openChannel(channel); }).then(Lab.refresh);
+  };
+  $('preset').onchange = function (event) {
+    var chosen = PRESETS[event.target.value];
+    if (chosen) { saveRule({ sequence: chosen.sequence }).then(loadRule); return; }
+    $('rule').hidden = false;
+    if (!$('steps').children.length) addStep({ status: 200, times: 1, delayMs: 0, body: '' });
+  };
+  $('hook-copy').onclick = function () {
+    // https가 아니면 클립보드 API를 쓸 수 없어 선택해서 복사한다
+    var range = document.createRange(), selection = window.getSelection();
+    range.selectNodeContents($('hook-url')); selection.removeAllRanges(); selection.addRange(range);
+    var copied = document.execCommand('copy');
+    hookState(copied ? '주소를 복사했습니다.' : '복사하지 못했습니다. 선택된 주소를 직접 복사하세요.', !copied);
+  };
+  $('hook-try').onclick = function (event) {
+    var started = performance.now(), abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, 65000);
+    hookState('보내는 중입니다.');
+    busy(event.target, fetch(hookUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: abort.signal,
+      body: JSON.stringify({ message: 'javalab 시험 호출' }) }).then(function (response) {
+        hookState('시험 호출을 보냈고 ' + response.status + ' 응답을 ' + Math.round(performance.now() - started) + 'ms 만에 받았습니다. 받은 내용은 아래 목록에 있습니다.');
+      }, function () { hookState('시험 호출에 응답이 없습니다.', true); })).then(function () { clearTimeout(timer); Lab.refresh(); });
   };
   $('step-add').onclick = function () { addStep({ status: 200, times: 1, delayMs: 0, body: '' }); };
   $('rule').onsubmit = function (event) {
@@ -300,13 +360,17 @@
                            body: value('body') || null, contentType: row.dataset.contentType });
     });
     if (form.targetId.value) rule.callback = { targetId: form.targetId.value, afterMs: Number(form.afterMs.value) };
-    busy(submit(form), act(call('PUT', 'api/hook/' + channel + '/rule', rule)));
+    busy(submit(form), saveRule(rule));
   };
 
   // ---- 새로 고침. 보고 있는 화면의 내용만 가져온다
   Lab.onRefresh = function (jobs, info) {
     self = 'http://localhost:' + info.usage.port + info.runtime.contextPath;
     $('example').disabled = false;
+    // 내 PC에서 터널로 접속하면 localhost로 보이므로 다른 서버가 부를 주소를 따로 알려준다
+    var remote = info.runtime.deployment === 'EXTERNAL_WAS' && info.usage.addresses[0]
+      ? hookUrl('http://' + info.usage.addresses[0] + ':' + info.usage.port + info.runtime.contextPath + '/') : '';
+    Lab.show('hook-remote', remote && remote !== hookUrl() ? '다른 서버에서 부를 때: ' + remote : '');
     if (Lab.view === 'conn') {
       renderMonitor(jobs);
       return call('GET', 'api/conn/targets').then(renderTargets);

@@ -83,6 +83,11 @@ springBoot {
     }
 }
 
+// Boot 2, 3은 빌드 정보를 리소스 폴더에 바로 쓴다. 다른 세대로 빌드한 뒤에는 processResources가 그 폴더를 비우므로 나중에 쓰게 한다
+if (boot != '4') {
+    tasks.named('bootBuildInfo') { mustRunAfter 'processResources' }
+}
+
 def archive = "javalab-boot${boot}-java${targetJava}"
 tasks.named(war ? 'bootWar' : 'bootJar') {
     archiveFileName = "${archive}.${packaging}"

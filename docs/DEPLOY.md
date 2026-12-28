@@ -89,6 +89,8 @@ while [ -d $CATALINA_HOME/webapps/javalab ]; do sleep 1; done
 cp javalab-boot3-java17.war $CATALINA_HOME/webapps/javalab.war
 ```
 
+왼쪽 위 `javalab` 옆의 버전이 새 버전인지 봅니다. 0.5.0 이전에서 올렸거나 예전 화면이 보이면 브라우저에서 강력 새로고침(Windows는 Ctrl+Shift+R, Mac은 Cmd+Shift+R)을 한 번 하세요.
+
 ## 5. 내리기
 
 **쓰고 나면 바로 내리세요.** 먼저 실행 중인 테스트를 멈춥니다. `"restartRequired":true`가 나오면 이 앱만 내려서는 정리되지 않으니 Tomcat을 재시작해야 합니다.

@@ -22,6 +22,12 @@ spring:
   sql:
     init:
       mode: never
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # 새 버전을 올렸는데 브라우저에 예전 화면이 남지 않게, 쓰기 전에 바뀌었는지 항상 확인하게 한다
+          no-cache: true
   autoconfigure:
     # 드라이버만 있어도 localhost:27017에 접속을 시도하므로 끈다. Boot 4에는 이 클래스가 없고, 없으면 무시된다.
     exclude:

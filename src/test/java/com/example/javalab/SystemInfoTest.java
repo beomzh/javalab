@@ -90,12 +90,16 @@ class SystemInfoTest {
     @Test
     void servesDashboard() throws IOException {
         assertThat(get("/", "abc-1").body).contains("javalab");
+        // 새 버전을 올린 뒤에도 브라우저가 예전 화면을 쓰면 안 된다
+        assertThat(get("/", "abc-1").header("Cache-Control")).isEqualTo("no-cache");
         // 접근 검사에서 빠뜨린 화면 파일이 있으면 그 화면이 통째로 멈춘다.
-        Matcher file = Pattern.compile("(?:src|href)=\"([\\w.]+)\"").matcher(get("/", "abc-1").body);
+        Matcher file = Pattern.compile("(?:src|href)=\"([\\w.]+)\\?v=\\d+\"").matcher(get("/", "abc-1").body);
         int files = 0;
         for (; file.find(); files++) {
             assertThat(WebAccess.isPublic("/" + file.group(1))).as(file.group(1)).isTrue();
-            assertThat(get("/" + file.group(1), "abc-1").status).as(file.group(1)).isEqualTo(200);
+            Http response = get("/" + file.group(1), "abc-1");
+            assertThat(response.status).as(file.group(1)).isEqualTo(200);
+            assertThat(response.header("Cache-Control")).as(file.group(1)).isEqualTo("no-cache");
         }
         assertThat(files).isEqualTo(6);
     }

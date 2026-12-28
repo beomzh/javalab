@@ -2,12 +2,12 @@
   'use strict';
 
   var STATES = { RUNNING: '실행 중', COMPLETED: '완료', STOPPED: '중지됨', EXPIRED: '시간 만료', FAILED: '실패' };
-  var EVENTS = { START: '시작', END: '끝남', STOP: '중지', STOP_ALL: '전체 중지', REJECTED: '거부됨', LOCK: '잠금', UNLOCK: '잠금 해제',
+  var EVENTS = { START: '시작', END: '끝남', STOP: '중지', STOP_ALL: '전체 중지', REJECTED: '거부됨',
                  CONN_TEST: '연결 점검', TARGET_ADD: '대상 추가', TARGET_REMOVE: '대상 삭제', CALL: '호출',
                  HOOK_RULE: '응답 규칙', HOOK_REMOVE: '채널 삭제' };
   var SECTIONS = { runtime: '실행 형태', java: 'Java', memory: '메모리', pool: 'DB 커넥션 풀', os: 'OS',
                    limits: '컨테이너 제한', guardrails: '1회 실행 상한', build: '빌드' };
-  var failures = 0, controlPort = 9090;
+  var failures = 0, controlPort = 9090, build;
 
   function $(id) { return document.getElementById(id); }
   function show(id, message) { $(id).textContent = message || ''; $(id).hidden = !message; }
@@ -21,7 +21,7 @@
     if (operator) headers['X-Operator'] = encodeURIComponent(operator);
     if (body) headers['Content-Type'] = 'application/json';
     var abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, timeoutMs || 5000);
-    return fetch(path, { method: method, headers: headers, signal: abort.signal, body: body ? JSON.stringify(body) : undefined }).then(function (response) {
+    return fetch(path, { method: method, headers: headers, signal: abort.signal, cache: 'no-store', body: body ? JSON.stringify(body) : undefined }).then(function (response) {
       return response.json().then(function (body) {
         if (!response.ok) throw Object.assign(new Error((body.error && body.error.message) || 'HTTP ' + response.status), { answered: true });
         return body.data;
@@ -58,10 +58,14 @@
 
   function renderInfo(data) {
     $('instance').textContent = data.runtime.instance;
+    $('version').textContent = data.build.version || '';
     document.title = data.runtime.instance + ' - javalab';
     if (data.control.port) controlPort = data.control.port;
 
     var warnings = [];
+    // 화면을 열어 둔 채 war를 바꾸면 예전 화면이 새 서버를 부르게 된다. 이중화한 서버의 버전이 다르면 계속 바뀌므로 저절로 새로 고치지는 않는다
+    build = build || JSON.stringify(data.build);
+    if (build !== JSON.stringify(data.build)) warnings.push('서버에 올린 앱이 바뀌었습니다. 이 화면을 새로 고치세요.');
     if (data.runtime.sharedJvm) warnings.push('다른 앱과 JVM을 함께 쓰도록 설정돼 있어 JVM 전체에 영향을 주는 테스트는 차단됩니다.');
     if (!data.control.available) warnings.push(data.control.problem + '. "장애" 화면의 WAS 스레드 고갈에서 다른 포트를 정할 수 있습니다.');
     show('warning', warnings.join(' '));
@@ -84,9 +88,15 @@
     });
   }
 
+  function canStop(yes) {
+    $('stop-all').disabled = !yes;
+    $('stop-all').title = yes ? '' : '실행 중인 테스트가 없습니다';
+  }
+
   function renderJobs(jobs) {
     var running = jobs.filter(function (j) { return j.state === 'RUNNING'; }).length;
     $('running').textContent = running ? running + '개 실행 중' : '';
+    canStop(running > 0);
     // 다시 그리면 키보드 초점이 사라지므로 되돌린다
     var focused = document.activeElement && document.activeElement.dataset.job;
     var body = $('jobs'); body.textContent = '';
@@ -107,6 +117,8 @@
 
   function renderAudit(entries) {
     var body = $('audit'); body.textContent = '';
+    // 잠금은 없어진 기능이라 예전 버전이 남긴 이력도 보여주지 않는다
+    entries = entries.filter(function (e) { return e.event !== 'LOCK' && e.event !== 'UNLOCK'; });
     if (!entries.length) return empty(body, 6, '아직 이력이 없습니다.');
     entries.slice(0, 20).forEach(function (e) {
       var detail = typeof e.detail === 'string' && STATES[e.detail] ? STATES[e.detail] : text('', e.detail);
@@ -124,6 +136,8 @@
         if (window.Lab.onRefresh) return window.Lab.onRefresh(r[1], r[0]);
       }).catch(function (e) {
         failures++;
+        // 실행 중인지 알 수 없을 때는 멈출 수 있게 열어 둔다
+        if (!e.answered) canStop(true);
         if (e.answered) show('error', e.message);
         else if (failures >= 2) show('error', '서버가 응답하지 않습니다. ' + controlHelp());
       });
@@ -131,6 +145,7 @@
 
   $('operator').oninput = function () { sessionStorage.setItem('operator', $('operator').value.trim()); };
   $('stop-all').onclick = function () {
+    canStop(false);
     act(call('POST', 'api/reset')).then(function (result) {
       if (result && result.restartRequired) show('error', '멈추지 못한 테스트가 있습니다. 앱을 재시작해야 합니다: ' + result.remaining.join(', '));
     });

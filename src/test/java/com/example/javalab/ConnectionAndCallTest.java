@@ -98,7 +98,9 @@ class ConnectionAndCallTest {
 
     @Test
     void repliesInSequenceAndRetrySucceeds() throws IOException {
-        assertThat(Http.send("POST", port(), "/hook/unknown", "x").status).isEqualTo(404);
+        // 아무것도 정하지 않은 주소도 바로 호출을 받는다
+        assertThat(Http.send("POST", port(), "/hook/fresh", "x").status).isEqualTo(200);
+        assertThat(api("GET", "/api/hook/fresh/requests", null).body).contains("\"body\":\"x\"");
         rule("retry", "{'sequence':[{'status':503,'times':2},{'status':200,'body':'done'}]}");
 
         Map<String, Object> result = data(send("{'method':'POST','url':'" + self("/hook/retry/pay?key=query-value")

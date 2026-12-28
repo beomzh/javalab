@@ -7,7 +7,6 @@ import com.example.javalab.guard.Caller;
 import com.example.javalab.guard.ChaosException;
 import com.example.javalab.guard.DelayLimiter;
 import com.example.javalab.guard.Limits;
-import com.example.javalab.guard.WebAccess;
 import com.example.javalab.util.JsonCodec;
 import com.example.javalab.util.WorkerThreads;
 import org.slf4j.Logger;
@@ -79,19 +78,17 @@ public class HookService implements DisposableBean {
     private final AuditLog audit;
     private final JsonCodec json;
     private final Limits limits;
-    private final boolean exposed;
     private final DelayLimiter delays;
     private final ScheduledThreadPoolExecutor callbacks;
     private final WorkerThreads workers = new WorkerThreads("chaos-callback");
 
     public HookService(CallService calls, ConnectionService connections, AuditLog audit, JsonCodec json,
-                       Limits limits, WebAccess access, DelayLimiter delays) {
+                       Limits limits, DelayLimiter delays) {
         this.calls = calls;
         this.connections = connections;
         this.audit = audit;
         this.json = json;
         this.limits = limits;
-        this.exposed = access.isExposed();
         this.delays = delays;
         this.callbacks = new ScheduledThreadPoolExecutor(2, workers);
     }
@@ -105,11 +102,11 @@ public class HookService implements DisposableBean {
         request.headers = new LinkedHashMap<>();
         headers.forEach((key, value) -> request.headers.put(key, HeaderMask.value(key, value)));
 
-        // 등록되지 않은 채널이면 본문을 읽기 전에 거부한다
+        // 채널은 처음 부를 때 만든다. 개수를 넘으면 본문을 읽기 전에 거부한다
         HookRule rule;
         long turn;
         synchronized (channels) {
-            Channel channel = channel(name, !exposed);
+            Channel channel = channel(name, true);
             channel.total++;
             turn = channel.sinceRule++;
             rule = channel.rule;
@@ -260,7 +257,6 @@ public class HookService implements DisposableBean {
         return channel;
     }
 
-    /** 규칙을 정하면서 채널을 만든다. 외부에 열린 환경에서는 이렇게 만든 채널만 호출을 받는다. */
     public void setRule(String name, HookRule rule) {
         if (rule.sequence == null) {
             rule.sequence = new ArrayList<>();
