@@ -89,7 +89,7 @@ while [ -d $CATALINA_HOME/webapps/javalab ]; do sleep 1; done
 cp javalab-boot3-java17.war $CATALINA_HOME/webapps/javalab.war
 ```
 
-왼쪽 위 `javalab` 옆의 버전이 새 버전인지 봅니다. 0.5.0 이전에서 올렸거나 예전 화면이 보이면 브라우저에서 강력 새로고침(Windows는 Ctrl+Shift+R, Mac은 Cmd+Shift+R)을 한 번 하세요.
+왼쪽 위 `javalab` 옆의 버전이 새 버전인지 봅니다. 0.5.0 이하에서 올렸거나 예전 화면이 보이면 브라우저에서 강력 새로고침(Windows는 Ctrl+Shift+R, Mac은 Cmd+Shift+R)을 한 번 하세요.
 
 ## 5. 내리기
 
