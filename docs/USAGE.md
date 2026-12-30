@@ -394,7 +394,7 @@ for i in $(seq 10); do curl -s -o /dev/null -D - "$BASE/" | grep -i '^X-Chaos-In
 | 유지됨, 저장한 서버와 응답한 서버가 다름 | 세션 복제가 동작함 |
 | 유지됨, 항상 같은 서버가 응답 | sticky로 보내는 중. 그 서버를 내려 봐야 복제 여부를 알 수 있음 |
 | 값을 잃음 | 세션은 복제됐지만 저장한 값이 없음. 비동기 복제에서 가끔 생김 |
-| 잃음 | 응답한 서버에 세션이 없음. 복제가 안 됐거나 만료됨 |
+| 잃음 | 응답한 서버에 세션이 없음. 복제가 안 됐거나, 재시작했거나, 만료됨. [세션이 유지되지 않을 때](#세션이-유지되지-않을-때) 참고 |
 | 잃음과 유지됨이 번갈아 나옴 | 복제도 sticky도 없음. 로그인이 풀렸다 돌아왔다 하는 증상의 원인 |
 | 응답 없음, HTTP 502 등 | 전환되는 동안 실패한 요청. 얼마나 이어지는지가 전환 시간 |
 
@@ -413,9 +413,58 @@ session DELETE
 rm cookies.txt
 ```
 
-**세션 복제는 WAS에서 켜야 합니다.** Tomcat은 `server.xml`의 `<Engine>` 안에 `<Cluster className="org.apache.catalina.ha.tcp.SimpleTcpCluster" channelSendOptions="6"/>`를 넣고, 서버를 한 대씩 차례로 시작합니다. `channelSendOptions`를 빼면 기본값인 비동기 복제라 응답은 빠르지만, 바쁠 때 값이 사라지는 경우가 있습니다. 직접 재 보니 세션 120개 중 1개였고, `6`(상대가 받은 것을 확인)에서는 120개 모두 유지됐습니다. 서버끼리 멀티캐스트 통신이 막혀 있으면 서로 찾지 못하므로 네트워크 담당자에게 확인하세요. 이 앱의 war에는 복제에 필요한 설정(`distributable`)이 들어 있습니다. 운영 앱의 `web.xml`에도 이 설정이 있어야 하고, 세션에 넣는 객체가 직렬화돼야 하므로 **이 앱에서 유지된다고 운영 앱도 유지된다는 뜻은 아닙니다.**
+### 세션이 유지되지 않을 때
 
-**장애와 함께 보기.** 한 서버에만 [WAS 스레드 고갈](#cpu와-스레드)을 내면 로드 밸런서가 그 서버를 빼는지 볼 수 있습니다. 시작과 중지는 로드 밸런서를 거치지 말고 **그 서버의 주소로 직접** 하세요. 실행 상태는 서버마다 따로입니다.
+세션을 유지하는 일은 앱이 아니라 WAS 설정이 합니다. "확인 기록"의 **응답한 서버**를 보고 고르세요.
+
+| 확인 기록 | 원인 | 할 일 |
+|---|---|---|
+| 같은 서버가 응답 없음 뒤에 "잃음" | 재시작하면서 세션이 지워짐 | 한 대면 [재시작해도 세션 남기기](#재시작해도-세션-남기기), 두 대면 [세션 복제 켜기](#세션-복제-켜기) |
+| 다른 서버가 응답할 때 "잃음" | 세션이 만든 서버에만 있음 | [세션 복제 켜기](#세션-복제-켜기) |
+| 한 서버를 내렸는데 다른 서버가 응답하지 않음 | 그 서버에 직접 접속했거나, 로드 밸런서가 넘기지 않음 | 접속 주소와 로드 밸런서 설정 확인 |
+
+두 방법은 함께 쓰지 말고 하나만 고르세요. 한 PC에서 포트만 다르게 두 개를 띄우고 직접 접속하면 브라우저가 쿠키를 같이 써서 서로의 세션을 덮어씁니다. 하나는 `localhost`, 다른 하나는 `127.0.0.1`로 여세요.
+
+#### 재시작해도 세션 남기기
+
+Tomcat 10.1과 11은 기본으로 재시작할 때 세션을 저장하지 않습니다. `conf/context.xml`에서 아래 줄의 주석을 풀고 재시작합니다. 이 설정을 넣는 재시작까지는 세션이 지워집니다. Tomcat 9는 기본으로 저장합니다.
+
+```xml
+<Manager pathname="SESSIONS.ser" />
+```
+
+정상 종료할 때만 저장하므로 `kill -9`나 서버 장애 때는 남지 않습니다.
+
+#### 세션 복제 켜기
+
+두 서버의 `conf/server.xml`에서 `<Engine ...>` 바로 아래에 넣고 **한 대씩 차례로** 재시작합니다. `내IP`와 `상대IP`는 서버마다 서로 반대입니다.
+
+```xml
+<Cluster className="org.apache.catalina.ha.tcp.SimpleTcpCluster" channelSendOptions="6">
+  <Channel className="org.apache.catalina.tribes.group.GroupChannel">
+    <Membership className="org.apache.catalina.tribes.membership.StaticMembershipService">
+      <LocalMember className="org.apache.catalina.tribes.membership.StaticMember" host="내IP" port="4000"/>
+      <Member className="org.apache.catalina.tribes.membership.StaticMember" host="상대IP" port="4000"/>
+    </Membership>
+    <Receiver className="org.apache.catalina.tribes.transport.nio.NioReceiver" address="내IP" port="4000" autoBind="0"/>
+  </Channel>
+</Cluster>
+```
+
+- `server.xml`의 **주석 안에도 `<Engine>` 예시**가 있습니다. 거기에 넣으면 오류 없이 복제만 되지 않습니다.
+- 기존 `<Engine>`의 `jvmRoute`는 그대로 둡니다.
+- 두 서버 사이에 4000 포트가 열려 있어야 합니다. 인증이 없는 포트이므로 두 서버끼리만 접속되게 하세요.
+- 한 서버에 두 개를 띄웠다면 포트를 4000과 4001로 나눕니다.
+
+Tomcat 9, 10.1, 11 두 대씩으로 확인했고, 한 대를 재시작하거나 강제로 꺼도 세션이 유지됐습니다. 멀티캐스트가 되는 네트워크라면 `<Cluster className="org.apache.catalina.ha.tcp.SimpleTcpCluster" channelSendOptions="6"/>` 한 줄로도 됩니다.
+
+`channelSendOptions`를 빼면 기본값인 비동기 복제라 응답은 빠르지만, 바쁠 때 값이 사라지는 경우가 있습니다. 직접 재 보니 세션 120개 중 1개였고, `6`(상대가 받은 것을 확인)에서는 120개 모두 유지됐습니다.
+
+이 앱의 war에는 복제에 필요한 설정(`distributable`)이 들어 있습니다. 운영 앱의 `web.xml`에도 이 설정이 있어야 하고, 세션에 넣는 객체가 직렬화돼야 하므로 **이 앱에서 유지된다고 운영 앱도 유지된다는 뜻은 아닙니다.**
+
+### 장애와 함께 보기
+
+한 서버에만 [WAS 스레드 고갈](#cpu와-스레드)을 내면 로드 밸런서가 그 서버를 빼는지 볼 수 있습니다. 시작과 중지는 로드 밸런서를 거치지 말고 **그 서버의 주소로 직접** 하세요. 실행 상태는 서버마다 따로입니다.
 
 ## 10. 이력
 
